@@ -14,21 +14,25 @@ import type {
 } from "@/lib/services/dashboard/dashboardService";
 import { SectionSkeleton } from "./SectionSkeleton";
 
+// `loading` ต้องมี: หลังผ่าน IntersectionObserver แล้ว chunk ยังโหลดไม่เสร็จ
+// ถ้าไม่มี fallback พื้นที่การ์ดจะว่างเปล่า (skeleton หายไปก่อนกราฟขึ้น) → หน้ากระโดด
+const chartLoading = () => <SectionSkeleton className="h-72" />;
+
 const LeaveTrendChart = dynamic(
   () => import("./LeaveTrendChart").then((m) => m.LeaveTrendChart),
-  { ssr: false },
+  { ssr: false, loading: chartLoading },
 );
 const LeaveTypePieChart = dynamic(
   () => import("./LeaveTypePieChart").then((m) => m.LeaveTypePieChart),
-  { ssr: false },
+  { ssr: false, loading: chartLoading },
 );
 const DeptLeaveComparison = dynamic(
   () => import("./DeptLeaveComparison").then((m) => m.DeptLeaveComparison),
-  { ssr: false },
+  { ssr: false, loading: chartLoading },
 );
 const ApprovalStatusStats = dynamic(
   () => import("./ApprovalStatusStats").then((m) => m.ApprovalStatusStats),
-  { ssr: false },
+  { ssr: false, loading: chartLoading },
 );
 
 function useNearViewport<T extends Element>() {

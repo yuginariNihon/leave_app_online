@@ -27,8 +27,11 @@ export function EntityFormPage({
 }: EntityFormPageProps) {
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <p className="text-[#45464d] text-sm">กำลังโหลด...</p>
+      <div className="min-h-[60vh] bg-[#F8FAFC] flex items-center justify-center">
+        <div className="flex items-center gap-2 text-[#45464d]">
+          <Loader2 className="size-4 animate-spin" />
+          <p className="text-sm">กำลังโหลด...</p>
+        </div>
       </div>
     );
   }

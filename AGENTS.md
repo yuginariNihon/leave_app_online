@@ -62,6 +62,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `.next` cache clean occasionally for stale route types.
 - Prisma enum types → server; `@/lib/generated/prisma/enums` const objects → client.
 - "ผ่านขั้นแรกแล้ว" = `LeaveApproval.approver_id IS NOT NULL` (a human acted). Auto-approved rows never set `approver_id`, so an auto-skipped first level does NOT lock editing.
+- **แถบ progress ห้าม `start()` ถ้า pathname ไม่เปลี่ยน** — `finish()` ผูกกับ `usePathname()` เท่านั้น ถ้า start แล้วปลายทางเป็น path เดิม (หรือเปลี่ยนแค่ query) แถบจะค้างที่ 90% ตลอดไป. ใช้ `compareHref()` จาก `@/lib/core/url` ตัดสินก่อน `start()` เสมอ (มี safety timeout 15s เป็นตาข่ายสุดท้าย)
 
 ## Next Steps
 - Phase 4 (session cache in `proxy.ts`) needs an explicit security call from the user: pick a TTL and accept that logout / `force_change_password` / role changes can lag by up to that TTL, or skip it.
@@ -76,7 +77,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `/api/debug-db` development-only; no stack traces in production.
 - CSV export sanitizes formula injection.
 - SUPER_ADMIN role self-removal blocked.
-- Login rate limit: 5 failures / 5 min → 30s delay.
+- Login rate limit: `LoginAttemptStore` in-memory (5 / staff code, 10 / IP per 5 min → 30s delay) **plus** the DB `LoginHistory` count. ทุก path ที่ล้มเหลวต้องเรียก bcrypt (ใช้ `DUMMY_PASSWORD_HASH` เมื่อไม่พบ user) และผ่าน `padFailureResponse` (floor 400ms) — ห้าม return เร็ว/ช้ากว่ากัน ไม่งั้นวัดเวลาแล้วอนุมานได้ว่า staff code มีจริงไหม. Audit log เขียนผ่าน `after()` (ทั้ง success/failure) ไม่ใช่ await.
 - **ESLint เข้มงวดแล้ว**: `npm run lint` = `eslint . --max-warnings 0` → **ต้องผ่าน 0 warning** (CI พังถ้ามี warning). ถ้าเลี่ยงไม่ได้จริงให้ใส่ `// eslint-disable-next-line <rule>` พร้อมเหตุผลเท่านั้น. Pattern ที่ใช้แก้ `react-hooks/set-state-in-effect`: `fetchData` ต้องไม่มี `setState` ก่อน `await` ตัวแรก และตั้ง loading flag ใน event handler ที่สั่ง refetch.
 - อย่าใช้ `form.watch()` (ชน `react-hooks/incompatible-library`) — ใช้ `useWatch` แทน ในหน้า leave-request/`StaffForm`/`LeaveTypeForm`.
 

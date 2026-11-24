@@ -15,6 +15,16 @@ export function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10);
 }
 
+/**
+ * bcrypt hash ปลอม (cost 10 — เท่ากับ `hashPassword`) ใช้เทียบเมื่อ **ไม่พบผู้ใช้**
+ *
+ * จุดประสงค์: ให้เวลาตอบสนองของ "staff code ไม่มีจริง" ใกล้เคียงกับ
+ * "รหัสผ่านผิด" ไม่งั้นวัดเวลาแล้วอนุมานได้ว่ามีบัญชีนี้ในระบบหรือไม่
+ * (ค่าสุ่มที่ทิ้ง plaintext ไปแล้ว — ไม่มีใครล็อกอินด้วยค่านี้ได้)
+ */
+export const DUMMY_PASSWORD_HASH =
+  "$2b$10$3GYHwqJN5c/lfWEo2yzDW.kzRLQ1MIr/XFbdx4ro1QCGrcQXhoBg.";
+
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }

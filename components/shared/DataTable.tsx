@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 
 type DataTableProps = {
   /** หัวการ์ด (ไม่ใส่ = ไม่มีหัวการ์ด) */
@@ -81,7 +81,10 @@ export function DataTable({
       {toolbar}
 
       {loading ? (
-        <div className="flex justify-center items-center py-20 text-[#47464f]">กำลังโหลด...</div>
+        <div className="flex justify-center items-center gap-2 py-20 text-[#47464f]">
+          <Loader2 className="size-4 animate-spin" />
+          <span>กำลังโหลด...</span>
+        </div>
       ) : error ? (
         <div className="flex justify-center items-center py-20 text-red-500">{error}</div>
       ) : isEmpty ? (
