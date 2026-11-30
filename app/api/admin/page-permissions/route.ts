@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/auth/api-guards";
 import { apiErrorResponse } from "@/lib/core/errors";
 import { readJson } from "@/lib/core/http";
-import { getPagePermissions, updatePagePermission, seedDefaultPagePermissions } from "@/lib/services/admin/rolePermissionService";
+import { getPagePermissions, updatePagePermission, ensurePageResources } from "@/lib/services/admin/rolePermissionService";
 
 export const runtime = "nodejs";
 
@@ -11,7 +11,7 @@ export async function GET() {
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;
 
-    await seedDefaultPagePermissions();
+    await ensurePageResources();
     const data = await getPagePermissions();
     return NextResponse.json({ data });
   } catch (error) {

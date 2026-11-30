@@ -3,7 +3,7 @@ import { requireSuperAdmin } from "@/lib/auth/api-guards";
 import { apiErrorResponse } from "@/lib/core/errors";
 import { readJson } from "@/lib/core/http";
 import { getRoleManageList, createRole } from "@/lib/services/leaveService";
-import { seedDefaultPagePermissions } from "@/lib/services/admin/rolePermissionService";
+import { ensurePageResources } from "@/lib/services/admin/rolePermissionService";
 import { prisma } from "@/lib/core/prisma";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export async function GET() {
       select: { page_resource_id: true },
     });
     if (!pageResource) {
-      await seedDefaultPagePermissions();
+      await ensurePageResources();
     }
     const data = await getRoleManageList();
     return NextResponse.json({ data });

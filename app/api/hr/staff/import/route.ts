@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง", schemaErrors }, { status: 400 });
     }
 
-    const result = await importStaff(validated);
+    const result = await importStaff(validated, auth.session.roles);
     return NextResponse.json(result);
   } catch (error) {
     return apiErrorResponse(error);

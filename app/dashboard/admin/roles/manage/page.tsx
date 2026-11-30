@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/core/prisma";
 import { getRoleManageList } from "@/lib/services/leaveService";
-import { seedDefaultPagePermissions } from "@/lib/services/admin/rolePermissionService";
+import { ensurePageResources } from "@/lib/services/admin/rolePermissionService";
 import ManageRolesClient from "./ManageRolesClient";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export default async function ManageRolesPage() {
     select: { page_resource_id: true },
   });
   if (!pageResource) {
-    await seedDefaultPagePermissions();
+    await ensurePageResources();
   }
 
   const initialData = await getRoleManageList();

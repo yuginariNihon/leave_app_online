@@ -57,6 +57,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - *(none)*
 
 ## Key Decisions
+- **Page access = proxy default-deny**: a `/dashboard/*` path that is not registered in `MENU_ITEMS` (`PAGE_KEY_BY_PREFIX`) redirects to `/dashboard`. New page → must add a menu entry; `tests/dashboardRouteCoverage.test.ts` fails if you forget.
+- **Page-permission seeding never grants roles to existing pages** (`planPageSync` in `lib/policy/page-sync.ts`) — only new `pageKey` rows get defaults, so revoking a default role via the UI sticks.
+- Page-role cache in `proxy.ts` is per-instance (no cross-process invalidation) with `PAGE_ROLE_CACHE_TTL_MS = 15_000`. API authorization reads roles from the DB every request, so the TTL only affects the page shell.
+- **Elevated roles (HR / SUPER_ADMIN / Admin) can only be granted by SUPER_ADMIN** — use `canAssignRole()` from `lib/policy/roles.ts`. This also covers `createStaff` / `importStaff` default-role inheritance from `position.defaultRole`.
+- `force_change_password` blocks every `api-guards` route with 403 `FORCE_PASSWORD_CHANGE`; `/api/auth/change-password` uses `requireSessionUser` directly and stays reachable.
 - `sameSite: "strict"` instead of CSRF tokens.
 - Session: fixed 1-hour expiry (`SESSION_MAX_AGE_SECONDS = 60 * 60`) — no sliding renewal.
 - `.next` cache clean occasionally for stale route types.

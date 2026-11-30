@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/core/prisma";
-import { DEFAULT_PAGE_PERMISSIONS } from "@/lib/policy/menu-config";
+import { planPageSync } from "@/lib/policy/page-sync";
 
 export type PagePermissionItem = {
   pageResourceId: string;
@@ -10,60 +10,67 @@ export type PagePermissionItem = {
   allowedRoleNames: string[];
 };
 
-const DEFAULT_PAGES = DEFAULT_PAGE_PERMISSIONS;
+/**
+ * ทำให้ตาราง `PageResource` ตรงกับ `MENU_ITEMS`
+ *
+ * - pageKey ที่ยังไม่มีแถว → สร้าง + ผูก default role ให้ (ติดตั้งใหม่/เมนูใหม่)
+ * - pageKey ที่มีแถวแล้ว → sync แค่ชื่อ/กลุ่ม **ไม่แตะ role** (เคารพการถอดสิทธิ์)
+ *
+ * idempotent: เรียกซ้ำได้ ไม่เกิดแถวซ้ำ ไม่ grant role ที่ถูกถอดกลับมา
+ */
+export async function ensurePageResources(): Promise<void> {
+  const [roles, existing] = await Promise.all([
+    prisma.role.findMany({ select: { role_id: true, role_name: true } }),
+    prisma.pageResource.findMany({
+      select: { page_key: true, page_name: true, group_name: true },
+    }),
+  ]);
 
-export async function seedDefaultPagePermissions() {
-  const roles = await prisma.role.findMany({ select: { role_id: true, role_name: true } });
-  const roleMap = Object.fromEntries(roles.map((r) => [r.role_name.toUpperCase(), r.role_id]));
+  const roleIdByName = new Map(
+    roles.map((role) => [role.role_name.toUpperCase(), role.role_id]),
+  );
 
-  for (const page of DEFAULT_PAGES) {
-    const existing = await prisma.pageResource.findUnique({
-      where: { page_key: page.pageKey },
-      select: { page_resource_id: true, page_name: true, group_name: true, rolePermissions: { select: { role_id: true } } },
-    });
+  const plan = planPageSync(
+    existing.map((row) => ({
+      pageKey: row.page_key,
+      pageName: row.page_name,
+      groupName: row.group_name,
+    })),
+  );
 
-    if (existing) {
-      if (existing.page_name !== page.pageName || existing.group_name !== page.groupName) {
-        await prisma.pageResource.update({
-          where: { page_resource_id: existing.page_resource_id },
-          data: { page_name: page.pageName, group_name: page.groupName },
-        });
-      }
-      // Add missing default role permissions for existing pages
-      const existingRoleIds = new Set(existing.rolePermissions.map((rp) => rp.role_id));
-      for (const roleName of page.defaultRoleNames) {
-        const roleId = roleMap[roleName.toUpperCase()];
-        if (roleId && !existingRoleIds.has(roleId)) {
-          await prisma.pageRolePermission.create({
-            data: {
-              page_resource_id: existing.page_resource_id,
-              role_id: roleId,
-            },
-          });
-        }
-      }
-      continue;
-    }
-
+  for (const page of plan.toCreate) {
     const resource = await prisma.pageResource.create({
       data: {
         page_key: page.pageKey,
         page_name: page.pageName,
         group_name: page.groupName,
       },
+      select: { page_resource_id: true },
     });
 
-    for (const roleName of page.defaultRoleNames) {
-      const roleId = roleMap[roleName.toUpperCase()];
-      if (roleId) {
-        await prisma.pageRolePermission.create({
-          data: {
-            page_resource_id: resource.page_resource_id,
-            role_id: roleId,
-          },
-        });
-      }
+    const roleIds = [
+      ...new Set(
+        page.defaultRoleNames
+          .map((roleName) => roleIdByName.get(roleName.toUpperCase()))
+          .filter((roleId): roleId is string => Boolean(roleId)),
+      ),
+    ];
+    if (roleIds.length > 0) {
+      await prisma.pageRolePermission.createMany({
+        data: roleIds.map((roleId) => ({
+          page_resource_id: resource.page_resource_id,
+          role_id: roleId,
+        })),
+        skipDuplicates: true,
+      });
     }
+  }
+
+  for (const page of plan.toUpdateMeta) {
+    await prisma.pageResource.update({
+      where: { page_key: page.pageKey },
+      data: { page_name: page.pageName, group_name: page.groupName },
+    });
   }
 }
 

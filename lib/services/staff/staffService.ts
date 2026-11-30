@@ -3,8 +3,9 @@ import { prisma } from "@/lib/core/prisma";
 import { toDateOnly, parseDateOnly } from "@/lib/core/utils";
 import { hashPassword } from "@/lib/auth";
 import { randomBytes } from "crypto";
-import { ConflictError } from "@/lib/core/errors";
+import { ConflictError, ForbiddenError } from "@/lib/core/errors";
 import { computeDefaultMaxDays, yearsOfServiceFrom } from "@/lib/services/leave/leaveQuotaService";
+import { canAssignRole, isElevatedRoleName } from "@/lib/policy/roles";
 
 export type StaffProfile = {
   name: string;
@@ -331,17 +332,70 @@ export async function updateStaff(
   };
 }
 
-async function resolveDefaultRole(
+const APPROVER_POSITION_NAMES = [
+  "general manager",
+  "manager",
+  "senior supervisor",
+  "supervisor",
+  "director",
+];
+
+/**
+ * หา role เริ่มต้นของพนักงานใหม่จากตำแหน่ง
+ *
+ * 1) `position.defaultRole` (ตั้งได้โดย SUPER_ADMIN เท่านั้น)
+ * 2) ถ้าไม่มี → เดาจากชื่อตำแหน่ง (APPROVER / Employee / STAFF) พร้อม role สำรอง
+ */
+async function resolveStaffRole(
   positionId: string,
 ): Promise<{ role_id: string; role_name: string } | null> {
   const pos = await prisma.position.findUnique({
     where: { position_id: positionId },
-    include: {
+    select: {
+      position_name: true,
       defaultRole: { select: { role_id: true, role_name: true, is_active: true } },
     },
   });
-  if (!pos?.defaultRole || !pos.defaultRole.is_active) return null;
-  return { role_id: pos.defaultRole.role_id, role_name: pos.defaultRole.role_name };
+
+  if (pos?.defaultRole?.is_active) {
+    return { role_id: pos.defaultRole.role_id, role_name: pos.defaultRole.role_name };
+  }
+
+  const posName = pos?.position_name?.toLowerCase() ?? "";
+  const isApproverPos = APPROVER_POSITION_NAMES.includes(posName);
+  const isEmployeePos = posName === "operator" || posName === "staff";
+  const defaultRoleName = isApproverPos ? "APPROVER" : isEmployeePos ? "Employee" : "STAFF";
+  const fallbacks: Record<string, string[]> = {
+    APPROVER: ["STAFF", "Employee"],
+    Employee: ["STAFF"],
+    STAFF: ["Employee"],
+  };
+
+  for (const roleName of [defaultRoleName, ...(fallbacks[defaultRoleName] ?? [])]) {
+    const role = await prisma.role.findFirst({
+      where: { role_name: { equals: roleName, mode: "insensitive" } },
+      select: { role_id: true, role_name: true },
+    });
+    if (role) return role;
+  }
+
+  return null;
+}
+
+/**
+ * กันการให้ role เกินสิทธิ์ผู้สั่ง
+ *
+ * เดิม `createStaff`/`importStaff` ผูก role ตาม `position.defaultRole` โดยไม่ดูว่า
+ * ใครเป็นคนสั่ง → HR (requireHR) สร้างพนักงานในตำแหน่งที่ default เป็น HR/
+ * SUPER_ADMIN ได้ และถ้าใส่อีเมลระบบจะสร้างบัญชีให้ด้วยรหัสผ่านเริ่มต้น =
+ * เบอร์โทรที่ HR กรอกเอง → privilege escalation
+ */
+function assertRoleAssignable(roleName: string | null, actorRoles: readonly string[]): void {
+  if (!roleName || !isElevatedRoleName(roleName)) return;
+  if (canAssignRole(actorRoles, roleName)) return;
+  throw new ForbiddenError(
+    `ไม่สามารถสร้างพนักงานที่ได้รับสิทธิ์ "${roleName}" ได้ — ตำแหน่งนี้ตั้งค่า default role ไว้สูงกว่าสิทธิ์ของคุณ`,
+  );
 }
 
 export async function createStaff(
@@ -358,6 +412,7 @@ export async function createStaff(
     startDate?: string | null;
     employmentStatus?: string;
   },
+  actorRoles: readonly string[],
 ): Promise<StaffDetailData> {
   const existing = await prisma.staffInfo.findUnique({
     where: { staff_code: data.staffCode },
@@ -366,6 +421,10 @@ export async function createStaff(
   if (existing) {
     throw new ConflictError("รหัสพนักงานนี้มีอยู่ในระบบแล้ว");
   }
+
+  // หา role ก่อนสร้างแถว staff เพื่อไม่ให้เหลือพนักงานที่ไม่มี role เมื่อถูกปฏิเสธ
+  const staffRole = await resolveStaffRole(data.positionId);
+  assertRoleAssignable(staffRole?.role_name ?? null, actorRoles);
 
   const staff = await prisma.staffInfo.create({
     data: {
@@ -389,32 +448,6 @@ export async function createStaff(
     },
   });
 
-  const defaultRole = await resolveDefaultRole(data.positionId);
-  let staffRole: { role_id: string } | null = defaultRole ? { role_id: defaultRole.role_id } : null;
-  if (!staffRole) {
-    const posName = staff.position?.position_name?.toLowerCase() || "";
-    const isApproverPos = ["general manager", "manager", "senior supervisor", "supervisor", "director"].includes(posName);
-    const isEmployeePos = posName === "operator" || posName === "staff";
-    const defaultRoleName = isApproverPos ? "APPROVER" : isEmployeePos ? "Employee" : "STAFF";
-    staffRole = await prisma.role.findFirst({
-      where: { role_name: { equals: defaultRoleName, mode: "insensitive" } },
-      select: { role_id: true },
-    });
-    if (!staffRole) {
-      const fallbacks: Record<string, string[]> = {
-        APPROVER: ["STAFF", "Employee"],
-        Employee: ["STAFF"],
-        STAFF: ["Employee"],
-      };
-      for (const fallback of fallbacks[defaultRoleName] ?? []) {
-        staffRole = await prisma.role.findFirst({
-          where: { role_name: { equals: fallback, mode: "insensitive" } },
-          select: { role_id: true },
-        });
-        if (staffRole) break;
-      }
-    }
-  }
   if (staffRole) {
     await prisma.staffRole.create({
       data: { staff_id: staff.staff_id, role_id: staffRole.role_id },
@@ -498,6 +531,7 @@ type ImportRow = {
 
 export async function importStaff(
   rows: ImportRow[],
+  actorRoles: readonly string[],
 ): Promise<{ success: number; errors: { row: number; message: string }[] }> {
   const errors: { row: number; message: string }[] = [];
   let success = 0;
@@ -523,6 +557,7 @@ export async function importStaff(
   const sectionMap = new Map(allSections.map((s) => [`${s.department_id}:${s.section_name.toLowerCase()}`, s.section_id]));
   const etMap = new Map(allEmploymentTypes.map((e) => [e.name.toLowerCase(), e.employment_type_id]));
   const roleMap = new Map(allRoles.map((r) => [r.role_name.toUpperCase(), r.role_id]));
+  const roleNameById = new Map(allRoles.map((r) => [r.role_id, r.role_name]));
   const posDefaultRoleMap = new Map<string, string>();
   for (const p of allPositions) {
     if (p.defaultRole?.is_active) {
@@ -596,25 +631,12 @@ export async function importStaff(
           continue;
         }
 
-        const createdStaff = await tx.staffInfo.create({
-          data: {
-            staff_code: row.staffCode,
-            name: row.name,
-            department_id: departmentId,
-            position_id: positionId,
-            section_id: sectionId ?? null,
-            employment_type_id: employmentTypeId ?? null,
-            phoneNumber: row.phoneNumber || null,
-            date_of_birth: dateOfBirth,
-            start_date: startDate,
-            employment_status: "active",
-          },
-        });
-
+        // หา role ก่อนสร้างแถว staff + กันการให้ role เกินสิทธิ์ผู้สั่ง
+        // (เดิมตรวจหลัง create → ถ้าปฏิเสธจะเหลือพนักงานไม่มี role ค้างใน transaction)
         let roleId = posDefaultRoleMap.get(row.positionName?.toLowerCase() ?? "");
         if (!roleId) {
           const posName = row.positionName?.toLowerCase() || "";
-          const isApproverPos = ["general manager", "manager", "senior supervisor", "supervisor", "director"].includes(posName);
+          const isApproverPos = APPROVER_POSITION_NAMES.includes(posName);
           const isEmployeePos = posName === "operator" || posName === "staff";
           const defaultRoleName = isApproverPos ? "APPROVER" : isEmployeePos ? "Employee" : "STAFF";
           const fallbacks: Record<string, string[]> = {
@@ -630,6 +652,24 @@ export async function importStaff(
             }
           }
         }
+
+        assertRoleAssignable(roleId ? roleNameById.get(roleId) ?? null : null, actorRoles);
+
+        const createdStaff = await tx.staffInfo.create({
+          data: {
+            staff_code: row.staffCode,
+            name: row.name,
+            department_id: departmentId,
+            position_id: positionId,
+            section_id: sectionId ?? null,
+            employment_type_id: employmentTypeId ?? null,
+            phoneNumber: row.phoneNumber || null,
+            date_of_birth: dateOfBirth,
+            start_date: startDate,
+            employment_status: "active",
+          },
+        });
+
         if (roleId) {
           staffRoleData.push({ staff_id: createdStaff.staff_id, role_id: roleId });
         }

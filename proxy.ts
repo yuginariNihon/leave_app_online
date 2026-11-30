@@ -35,6 +35,20 @@ function loginRedirect(request: NextRequest): NextResponse {
 type CachedPageRoles = { roles: string[]; expiresAt: number };
 const pageRoleCache = new Map<string, CachedPageRoles>();
 
+/**
+ * อายุ cache ของสิทธิ์ระดับหน้า (มิลลิวินาที)
+ *
+ * cache นี้อยู่ในหน่วยความจำของ proxy (แยกจาก route handler และแยกต่อ instance
+ * บน serverless) จึงไม่สามารถ invalidate จาก `PUT /api/admin/page-permissions`
+ * ได้ → ใช้ TTL สั้นเพื่อจำกัดช่วงที่ "สิทธิ์ที่ถูกถอดยังใช้ได้".
+ *
+ * หมายเหตุความเสี่ยงจริง: ข้อมูลทุกหน้าดึงผ่าน API ที่อ่าน role จาก DB สดทุก
+ * request อยู่แล้ว → ช่วง TTL นี้กระทบแค่การเปิด "หน้า" (shell) ไม่ใช่ข้อมูล
+ * เลือก 15 วิ เพราะ proxy มี query session อยู่แล้ว 1 ครั้ง/request; ถ้าไม่ cache
+ * เลยจะกลายเป็น 2 round trip ทุกครั้งที่เดินหน้า dashboard (~+100ms)
+ */
+const PAGE_ROLE_CACHE_TTL_MS = 15_000;
+
 async function getCachedPageRoles(pageKey: string): Promise<string[]> {
   const cached = pageRoleCache.get(pageKey);
   const now = Date.now();
@@ -50,7 +64,7 @@ async function getCachedPageRoles(pageKey: string): Promise<string[]> {
   });
 
   const roles = resource?.rolePermissions.map((rp) => rp.role.role_name.toUpperCase()) ?? [];
-  pageRoleCache.set(pageKey, { roles, expiresAt: now + 60_000 });
+  pageRoleCache.set(pageKey, { roles, expiresAt: now + PAGE_ROLE_CACHE_TTL_MS });
   return roles;
 }
 
@@ -137,22 +151,26 @@ export async function proxy(request: NextRequest) {
     pathname !== "/dashboard/reset-password"
   ) {
     const match = PAGE_KEY_BY_PREFIX.find(([prefix]) => pathname.startsWith(prefix));
-    if (match) {
-      const pageKey = match[1];
-      try {
-        // SUPER_ADMIN bypasses page-level permission checks (original behavior).
-        if (roleNames.includes("SUPER_ADMIN")) {
-          // allowed
-        } else {
-          const allowedRoles = await getCachedPageRoles(pageKey);
-          const allowed = allowedRoles.some((r) => roleNames.includes(r));
-          if (!allowed) {
-            return NextResponse.redirect(new URL("/dashboard", request.url));
-          }
+    if (!match) {
+      // Default-deny: path ที่ไม่ลงทะเบียนใน MENU_ITEMS ต้องไม่ถูกเปิดด้วย
+      // session อย่างเดียว (เดิม `if (match)` ปล่อยผ่าน = หน้าใหม่ที่ลืมลงทะเบียน
+      // เมนูจะเปิดให้ผู้ใช้ที่ล็อกอินแล้วทุกคน)
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
+    const pageKey = match[1];
+    try {
+      // SUPER_ADMIN bypasses page-level permission checks (original behavior).
+      if (roleNames.includes("SUPER_ADMIN")) {
+        // allowed
+      } else {
+        const allowedRoles = await getCachedPageRoles(pageKey);
+        const allowed = allowedRoles.some((r) => roleNames.includes(r));
+        if (!allowed) {
+          return NextResponse.redirect(new URL("/dashboard", request.url));
         }
-      } catch {
-        return NextResponse.redirect(new URL("/dashboard", request.url));
       }
+    } catch {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
 

@@ -13,10 +13,28 @@ function forbidden(): NextResponse {
   return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }
 
+/**
+ * ผู้ใช้ที่ยังไม่เปลี่ยนรหัสผ่าน (force_change_password) ต้องเปลี่ยนก่อน
+ * ไม่งั้นจะเรียก API ใด ๆ ไม่ได้ — proxy บังคับเฉพาะ "หน้าเว็บ" เท่านั้น
+ * (เดิมยิง API ตรงข้าม proxy ได้)
+ *
+ * ข้อยกเว้น: `PATCH /api/auth/change-password` ไม่ได้ใช้ guard ชุดนี้
+ * (ใช้ `requireSessionUser` โดยตรง) จึงยังเปลี่ยนรหัสผ่านได้ตามปกติ
+ */
+function passwordChangeRequired(): NextResponse {
+  return NextResponse.json(
+    { error: "ต้องเปลี่ยนรหัสผ่านก่อนใช้งานระบบ", code: "FORCE_PASSWORD_CHANGE" },
+    { status: 403 },
+  );
+}
+
 async function requireSession(): Promise<GuardResult> {
   const session = await getSessionUser();
   if (!session?.staffId) {
     return { session: null, error: unauthorized() };
+  }
+  if (session.forceChangePassword) {
+    return { session: null, error: passwordChangeRequired() };
   }
   return { session, error: null };
 }

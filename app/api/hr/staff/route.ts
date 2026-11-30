@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     if (auth.error) return auth.error;
 
     const input = await parseBody(request, createStaffSchema);
-    const staff = await createStaff(input);
+    const staff = await createStaff(input, auth.session.roles);
     return NextResponse.json({ data: staff }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error);
