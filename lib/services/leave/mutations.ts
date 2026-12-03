@@ -153,12 +153,7 @@ export async function createLeaveRequest(input: CreateLeaveRequestInput) {
 
   // 5-7. Create leave, approvals, and update used days in a single transaction
   const leave = await prisma.$transaction(async (tx) => {
-<<<<<<< HEAD
     const leaveNo = await allocateLeaveNo(tx);
-=======
-    const year = new Date(startDate).getUTCFullYear();
-    const leaveNo = await allocateLeaveNo(tx, year);
->>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
 
     const created = await tx.dataLeave.create({
       data: {
