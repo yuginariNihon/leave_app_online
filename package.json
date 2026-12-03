@@ -18,10 +18,9 @@
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-<<<<<<< HEAD
+
     "exceljs": "^4.4.0",
-=======
->>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
+
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.14.0",
