@@ -43,18 +43,27 @@ export type LeaveReportResult = {
 };
 
 /**
+ * สถานะที่หน้ารายงานแสดง (approved / rejected / cancelled)
+ * — ใช้กับรายการบนหน้าจอเท่านั้น
+ */
+const PAGE_REPORT_STATUSES: LeaveStatus[] = [
+  LeaveStatus.approved,
+  LeaveStatus.rejected,
+  LeaveStatus.cancelled,
+];
+
+/**
  * เงื่อนไขกรองเดียวที่ใช้ทั้งหน้ารายงานและไฟล์ส่งออก
  * (กันตัวเลขบนหน้าจอกับในไฟล์ไม่ตรงกันเมื่อแก้เงื่อนไขภายหลัง)
  */
 export function buildLeaveReportWhere(
   filters: LeaveReportFilters,
+  statuses: LeaveStatus[] = PAGE_REPORT_STATUSES,
 ): Prisma.DataLeaveWhereInput {
   const { search, departmentId, leaveTypeId, startDate, endDate } = filters;
 
   const where: Prisma.DataLeaveWhereInput = {
-    leave_status: {
-      in: [LeaveStatus.approved, LeaveStatus.rejected, LeaveStatus.cancelled],
-    },
+    leave_status: { in: statuses },
   };
 
   const staffWhere: Prisma.StaffInfoWhereInput = {};
@@ -157,11 +166,24 @@ export async function getLeaveReport(
 }
 
 /**
+ * เงื่อนไขสำหรับไฟล์ส่งออกรายงานการลารายเดือน
+ *
+ * ส่งออกเฉพาะใบที่ **อนุมัติแล้ว** (`leave_status = approved`) — ก็คือใบที่ผ่าน
+ * การอนุมัติขั้นสุดท้ายเรียบร้อยแล้วเท่านั้น (ใบ pending/rejected/cancelled
+ * ไม่ถูกส่งออก) ต่างจากรายการบนหน้าจอที่ยังแสดงทุกสถานะเพื่อดูสถิติ
+ */
+export function buildLeaveReportExportWhere(
+  filters: LeaveReportFilters,
+): Prisma.DataLeaveWhereInput {
+  return buildLeaveReportWhere(filters, [LeaveStatus.approved]);
+}
+
+/**
  * ดึงข้อมูลสำหรับไฟล์ส่งออกรายงานการลารายเดือน (template 57 คอลัมน์)
  *
- * แยกจาก `getLeaveReport` เพราะต้อง select ความสัมพันธ์เพิ่ม (leave case,
- * approvals + ชื่อผู้อนุมัติ, ไฟล์แนบ) ซึ่งไม่ควรถูกส่งไปใน JSON ของหน้ารายการ
- * — เงื่อนไขกรองใช้ `buildLeaveReportWhere` ชุดเดียวกับหน้ารายการ
+ * เงื่อนไขกรองใช้ `buildLeaveReportExportWhere` (เฉพาะ approved) + ตัวกรอง
+ * ค้นหา/แผนก/ประเภทลา/ช่วงวันเดียวกับหน้ารายการ · แยกจาก `getLeaveReport`
+ * เพื่อไม่ให้ JSON ของหน้ารายการต้องดึงฟิลด์ที่ template ใช้เท่านั้น
  *
  * ใช้ `page`/`limit` แบบเดียวกับรายการเพื่อให้ route ส่งออกแบบ stream ได้
  */
@@ -169,7 +191,7 @@ export async function getLeaveReportExportRows(
   filters: LeaveReportFilters,
 ): Promise<LeaveReportExportRow[]> {
   const { page = 1, limit = 500 } = filters;
-  const where = buildLeaveReportWhere(filters);
+  const where = buildLeaveReportExportWhere(filters);
 
   const data = await prisma.dataLeave.findMany({
     where,
@@ -184,16 +206,10 @@ export async function getLeaveReportExportRows(
       start_time: true,
       end_time: true,
       hours: true,
-      leave_status: true,
-      reason: true,
-      cancel_reason: true,
       requested_at: true,
-      created_at: true,
-      updated_at: true,
       staff: {
         select: {
           staff_code: true,
-          name: true,
         },
       },
       leaveType: {
@@ -201,25 +217,6 @@ export async function getLeaveReportExportRows(
           leave_type_name: true,
           is_paid: true,
         },
-      },
-      leaveCase: {
-        select: { case_name: true },
-      },
-      approvals: {
-        orderBy: { approval_level: "asc" },
-        select: {
-          approval_level: true,
-          approval_status: true,
-          approval_comment: true,
-          acted_at: true,
-          approver: {
-            select: { name: true },
-          },
-        },
-      },
-      attachments: {
-        where: { archived_at: null },
-        select: { file_name: true },
       },
     },
     orderBy: [{ created_at: "desc" }, { leave_id: "asc" }],
@@ -231,9 +228,7 @@ export async function getLeaveReportExportRows(
     leaveId: item.leave_id,
     leaveNo: item.leave_no,
     staffCode: item.staff.staff_code,
-    staffName: item.staff.name,
     leaveTypeName: item.leaveType.leave_type_name,
-    leaveCaseName: item.leaveCase.case_name,
     isPaid: item.leaveType.is_paid,
     startDate: item.start_date?.toISOString() ?? null,
     endDate: item.end_date?.toISOString() ?? null,
@@ -243,19 +238,6 @@ export async function getLeaveReportExportRows(
     startTime: item.start_time ? timeFromDb(item.start_time) : null,
     endTime: item.end_time ? timeFromDb(item.end_time) : null,
     hours: item.hours?.toString() ?? null,
-    status: item.leave_status,
-    reason: item.reason,
-    cancelReason: item.cancel_reason,
     requestedAt: item.requested_at.toISOString(),
-    createdAt: item.created_at.toISOString(),
-    updatedAt: item.updated_at.toISOString(),
-    approvals: item.approvals.map((approval) => ({
-      level: approval.approval_level,
-      status: approval.approval_status,
-      comment: approval.approval_comment,
-      approverName: approval.approver?.name ?? null,
-      actedAt: approval.acted_at?.toISOString() ?? null,
-    })),
-    attachmentNames: item.attachments.map((attachment) => attachment.file_name),
   }));
 }

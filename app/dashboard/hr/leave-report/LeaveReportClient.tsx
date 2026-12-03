@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Download, FileText, Loader2 } from "lucide-react";
+import { Search, Download, FileText, FileSpreadsheet, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,14 +132,26 @@ export default function LeaveReportClient({
     return () => { cancelled = true; };
   }, [buildQuery, currentPage, applyResult]);
 
-  const handleExportCSV = () => {
+  const buildExportParams = () => {
     const params = new URLSearchParams();
     if (appliedFilters.searchTerm) params.set("search", appliedFilters.searchTerm);
     if (appliedFilters.departmentFilter !== "all") params.set("departmentId", appliedFilters.departmentFilter);
     if (appliedFilters.typeFilter !== "all") params.set("leaveTypeId", appliedFilters.typeFilter);
     if (appliedFilters.startDate) params.set("startDate", appliedFilters.startDate);
     if (appliedFilters.endDate) params.set("endDate", appliedFilters.endDate);
+    return params;
+  };
+
+  const handleExportCSV = () => {
+    const params = buildExportParams();
     params.set("stream", "true");
+
+    downloadFromUrl(`/api/hr/leave-report?${params.toString()}`);
+  };
+
+  const handleExportExcel = () => {
+    const params = buildExportParams();
+    params.set("format", "xlsx");
 
     downloadFromUrl(`/api/hr/leave-report?${params.toString()}`);
   };
@@ -277,6 +289,14 @@ export default function LeaveReportClient({
                   >
                     <Download className="w-4 h-4" />
                     Export CSV
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={handleExportExcel}
+                    className="h-11 px-4 flex items-center gap-2 rounded-xl"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    Export Excel
                   </Button>
                   <Button
                     variant="outline"

@@ -8,36 +8,38 @@
  * | คอลัมน์                          | ที่มา                                                        |
  * |-----------------------------------|--------------------------------------------------------------|
  * | Document                          | `DataLeave.leave_no` (fallback `LV-XXXXXXXX` จาก leave_id)   |
- * | DocumentDate                      | `requested_at`                                                |
- * | Employee                          | `StaffInfo.name`                                              |
- * | Period                            | เดือน/ปีของวันลา `MM/YYYY`                                    |
+ * | DocumentDate                      | `requested_at` → `DD/MM/YYYY`                                 |
+ * | Employee                          | `StaffInfo.staff_code`                                        |
+ * | Period                            | `M{ปี ค.ศ.}-{เดือน}` เช่น `M2026-12`                          |
  * | FromDateLeave / ToDateLeave       | `start_date` / `end_date` (fallback = start_date)             |
- * | Half / HalfType                   | `leave_period` → 1/0 · morning=M, afternoon=A, full_day=ว่าง    |
- * | Type                              | `LeaveCase.case_name`                                         |
- * | InTime / OutTime                  | `start_time` / `end_time` (เฉพาะโหมดรายชั่วโมง)               |
- * | QtyDay                            | `total_days` (โหมดรายวัน) · 0 เมื่อเป็นรายชั่วโมง              |
+ * | Half / HalfType                   | Half = `leave_period` หรือลา < 8 ชม. → 1/0 · HalfType = ว่าง   |
+ * | Type                              | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
+ * | InTime / OutTime                  | `start_time` / `end_time` → `hh:mm` · ไม่มีค่า = 08:00 / 17:00 |
+ * | QtyDay                            | 0 เมื่อลาครึ่งวัน/รายชั่วโมง · `total_days` เมื่อลาเต็มวัน   |
  * | QtyHrs / QtyMins                  | แยกจาก `hours` (เช่น 2.50 → 2 ชม. 30 นาที)                    |
  * | QtyOverDay/Hrs/Mins               | ไม่มีแนวคิด OT ในระบบ → 0                                     |
  * | Leave                             | `LeaveType.leave_type_name`                                   |
  * | Paid                              | `LeaveType.is_paid` → 1/0                                     |
- * | Medical                           | ไม่มีข้อมูล → ว่าง                                            |
- * | Approved                          | `leave_status = approved` → 1/0                               |
- * | Approved2                         | มีขั้นอนุมัติ level ≥ 2 ที่ approved → 1/0                     |
- * | Comment                           | `reason` (ถ้ายกเลิกใช้ `cancel_reason`)                       |
- * | UserId                            | `StaffInfo.staff_code`                                        |
- * | COMID / StatusMail / PaidRate / NoScan / Time1–4 | ไม่มีข้อมูล → ว่าง                             |
+ * | Medical / Approved / Approved2 / Comment | ไม่ต้องใส่ข้อมูล → ว่าง                               |
+ * | UserId                            | ค่าคงที่ `ADMIN`                                              |
+ * | COMID                             | ค่าคงที่ `NFT`                                                |
  * | Months / Years                    | เดือน / ปี (ค.ศ.) ของวันลา                                    |
+ * | StatusMail                        | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
  * | flag                              | 0 (คงที่)                                                     |
- * | LeaveRequestStatus/Comment/User/Date | สถานะคำขอ · เหตุผล · ชื่อผู้ลา · `requested_at`            |
- * | LeaveReview*                      | ขั้นอนุมัติ level 1                                           |
- * | LeaveApprove*                     | ขั้นอนุมัติ level 2                                           |
- * | LeaveRecheck*                     | ขั้นอนุมัติ level 3 (ระดับ 4 ขึ้นไปไม่แสดง)                    |
- * | CreateBy / ModifyBy               | ผู้ลา / ผู้อนุมัติคนสุดท้าย (fallback ผู้ลา)                   |
- * | CreateDate / ModifyDate           | `created_at` / `updated_at`                                   |
- * | rowguid                           | `DataLeave.leave_id`                                          |
- * | AttachFile                        | ชื่อไฟล์แนบที่ยังไม่ archived คั่นด้วย "; "                   |
+ * | LeaveRequestStatus                | ค่าคงที่ `submit`                                             |
+ * | LeaveRequestComment               | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
+ * | LeaveRequestUser                  | ค่าคงที่ `ADMIN`                                              |
+ * | LeaveRequestDate                  | ค่าเดียวกับ DocumentDate                                      |
+ * | LeaveReview* / LeaveApprove*      | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
+ * | LeaveRecheckStatus                | ค่าคงที่ `Submit`                                             |
+ * | LeaveRecheckComment               | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
+ * | LeaveRecheckUser                  | ค่าคงที่ `ADMIN`                                              |
+ * | LeaveRecheckDate                  | วันที่ export ไฟล์ (`DD/MM/YYYY`)                              |
+ * | CreateBy / ModifyBy / CreateDate / ModifyDate / rowguid / AttachFile | ไม่ต้องใส่ข้อมูล → ว่าง |
+ * | PaidRate                          | `100`                                                         |
+ * | NoScan / Time1–4                  | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
  *
- * หมายเหตุ: ค่าธง (Half/Paid/Approved/flag) ใช้ 1/0 เพื่อให้ Excel/ระบบเดิมอ่านต่อได้
+ * หมายเหตุ: ค่าธง (Half/Paid/flag) ใช้ 1/0 เพื่อให้ Excel/ระบบเดิมอ่านต่อได้
  * และวันที่ใช้ `DD/MM/YYYY` / `DD/MM/YYYY HH:mm:ss` ตามที่โปรเจกต์นี้แสดงผลอยู่แล้ว
  */
 
@@ -102,22 +104,16 @@ export const LEAVE_REPORT_TEMPLATE_COLUMNS: readonly string[] = [
   "Time4",
 ];
 
-export type LeaveReportExportApproval = {
-  level: number;
-  status: string;
-  comment: string | null;
-  approverName: string | null;
-  actedAt: string | null;
-};
+/** ชื่อไฟล์/ชื่อชีทของรายงานส่งออก (ใช้กับปุ่ม Export Excel) */
+export const LEAVE_REPORT_EXPORT_FILENAME = "LEAVEDESCRIPTION";
+export const LEAVE_REPORT_EXPORT_SHEET_NAME = "LEAVEDESCRIPTION";
 
 /** แถวข้อมูลดิบสำหรับ export — ประกอบจาก DataLeave + relations ใน `report.ts` */
 export type LeaveReportExportRow = {
   leaveId: string;
   leaveNo: string | null;
   staffCode: string;
-  staffName: string;
   leaveTypeName: string;
-  leaveCaseName: string;
   isPaid: boolean;
   startDate: string | null;
   endDate: string | null;
@@ -129,14 +125,7 @@ export type LeaveReportExportRow = {
   startTime: string | null;
   endTime: string | null;
   hours: string | null;
-  status: string;
-  reason: string | null;
-  cancelReason: string | null;
   requestedAt: string;
-  createdAt: string;
-  updatedAt: string;
-  approvals: LeaveReportExportApproval[];
-  attachmentNames: string[];
 };
 
 type DateParts = {
@@ -175,6 +164,14 @@ export function formatReportDateTime(iso: string | null): string {
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
+/**
+ * วันที่ปัจจุบันตามเวลาไทย (UTC+7) — ใช้กับ "วันที่ export ไฟล์"
+ * เพื่อไม่ให้ไฟล์ที่ export ช่วงเช้ามืดของไทยลงวันที่เป็นวันก่อนหน้า
+ */
+function formatBangkokDate(date: Date): string {
+  return formatReportDate(new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString());
+}
+
 /** เดือน/ปี (ค.ศ.) ของวันที่ — ใช้กับ Period / Months / Years */
 function monthYear(iso: string | null): { month: string; year: string } {
   const parts = dateParts(iso);
@@ -195,109 +192,151 @@ function splitHours(hours: string | null): { hrs: string; mins: string } {
   };
 }
 
-function approvalFlag(approvals: LeaveReportExportApproval[], level: number): string {
-  return approvals.some((a) => a.level === level && a.status === "approved") ? "1" : "0";
-}
+/**
+ * แปลงเวลาเป็น `hh:mm` เท่านั้น (ตัดวินาทีทิ้ง)
+ *
+ * รับได้ทั้ง `8:00`, `08:00`, `08:00:00` และค่า ISO timestamp ของ `@db.Time`
+ * คืนค่าว่างเมื่อแปลงไม่ได้ เพื่อให้ผู้เรียกไปใช้ค่า default ต่อได้
+ */
+export function formatReportTime(value: string | Date | null | undefined): string {
+  if (!value) return "";
 
-function stageCells(
-  approval: LeaveReportExportApproval | undefined,
-): [string, string, string, string] {
-  if (!approval) return ["", "", "", ""];
-  return [
-    approval.status,
-    approval.comment ?? "",
-    approval.approverName ?? "",
-    formatReportDateTime(approval.actedAt),
-  ];
-}
-
-function lastActorName(row: LeaveReportExportRow): string {
-  let latest: LeaveReportExportApproval | null = null;
-  for (const approval of row.approvals) {
-    if (!approval.actedAt || !approval.approverName) continue;
-    if (!latest || approval.actedAt > (latest.actedAt ?? "")) {
-      latest = approval;
-    }
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return "";
+    return `${String(value.getUTCHours()).padStart(2, "0")}:${String(
+      value.getUTCMinutes(),
+    ).padStart(2, "0")}`;
   }
-  return latest?.approverName ?? row.staffName;
+
+  const match = /(\d{1,2}):(\d{1,2})/.exec(value);
+  if (!match) return "";
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return "";
+  if (hour > 23 || minute > 59) return "";
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** ค่าคงที่ของ template ที่ผู้ใช้กำหนด (ไม่ผูกกับข้อมูลใน DB) */
+const EXPORT_USER = "ADMIN";
+const EXPORT_COM_ID = "NFT";
+const EXPORT_STATUS = "submit";
+const EXPORT_RECHECK_STATUS = "Submit";
+const EXPORT_PAID_RATE = "100";
+/** เวลาทำงานมาตรฐาน — ใช้เมื่อใบลาไม่มีเวลาเข้า/ออก (ส่วนใหญ่คือลาเต็มวัน) */
+const DEFAULT_IN_TIME = "08:00";
+const DEFAULT_OUT_TIME = "17:00";
+/** ชั่วโมงทำงานมาตรฐานต่อวัน — ลาที่ไม่ครบจำนวนนี้นับเป็นครึ่งวัน */
+const WORK_HOURS_PER_DAY = 8;
+
+/** จำนวนชั่วโมงของใบลา (0 = ไม่มีข้อมูล/ไม่ใช่ลาเป็นชั่วโมง) */
+function leaveHours(hours: string | null): number {
+  const value = Number(hours ?? 0);
+  return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 /**
  * แปลง 1 แถวเป็น 57 เซลล์ตามลำดับ `LEAVE_REPORT_TEMPLATE_COLUMNS`
  *
- * ใช้ `Map` ของ level → approval เพื่อ map 4 ขั้น workflow แบบตรงไปตรงมา
- * (ระบบนี้มีเพียง approval level 1..N ไม่ได้แยกประเภทขั้น จึงใช้ level เรียงลำดับ)
+ * ช่องที่ผู้ใช้ระบุว่า "ไม่ต้องใส่ข้อมูล" จะคืนค่าว่างเสมอ แม้ข้อมูลจะมีใน DB
+ * ค่าคงที่: UserId/LeaveRequestUser/LeaveRecheckUser = ADMIN · COMID = NFT
+ * · LeaveRequestStatus = submit · LeaveRecheckStatus = Submit · PaidRate = 100
+ *
+ * เวลา (`InTime`/`OutTime`) ส่งออกเป็น `hh:mm` เท่านั้น — ถ้าใบลาไม่มีเวลา
+ * จะใช้ 08:00 / 17:00 ตามเวลาทำงานมาตรฐาน (รูปแบบนี้ใช้เฉพาะไฟล์ export)
+ *
+ * ลาเป็นชั่วโมงที่ไม่ครบ 8 ชั่วโมงทำงาน → นับเป็น **ครึ่งวัน** (`Half = 1`,
+ * `QtyDay = 0`) แต่ยังส่งจำนวนชั่วโมงจริงทาง `QtyHrs`/`QtyMins` ด้วย
+ *
+ * `exportedAt` ใช้กับ `LeaveRecheckDate` (วันที่ export ไฟล์) — ส่งเข้ามาได้
+ * เพื่อให้เทสต์ผลลัพธ์คงที่
  */
-export function buildLeaveReportTemplateCells(row: LeaveReportExportRow): string[] {
+export function buildLeaveReportTemplateCells(
+  row: LeaveReportExportRow,
+  exportedAt: Date = new Date(),
+): string[] {
   const isHour = row.leaveMode === "hour";
   const period = monthYear(row.startDate ?? row.requestedAt);
   const quantity = splitHours(row.hours);
 
-  const approvalsByLevel = new Map<number, LeaveReportExportApproval>();
-  for (const approval of row.approvals) {
-    // เก็บตัวแรกของแต่ละ level (unique อยู่แล้วใน DB แต่กันข้อมูลซ้ำ)
-    if (!approvalsByLevel.has(approval.level)) approvalsByLevel.set(approval.level, approval);
-  }
+  // ลาไม่ครบ 8 ชั่วโมงทำงาน → นับเป็นครึ่งวัน แต่ยังเก็บจำนวนชั่วโมงจริงไว้
+  const hours = leaveHours(row.hours);
+  const isShortHours = hours > 0 && hours < WORK_HOURS_PER_DAY;
+  const showHours = isHour || isShortHours;
 
-  const review = approvalsByLevel.get(1);
-  const approve = approvalsByLevel.get(2);
-  const recheck = approvalsByLevel.get(3);
-
-  const half = row.leavePeriod === "morning" || row.leavePeriod === "afternoon";
-  const halfType =
-    row.leavePeriod === "morning" ? "M" : row.leavePeriod === "afternoon" ? "A" : "";
+  const half =
+    row.leavePeriod === "morning" ||
+    row.leavePeriod === "afternoon" ||
+    isShortHours;
 
   const documentNo =
     row.leaveNo || `LV-${row.leaveId.slice(0, 8).toUpperCase()}`;
+  const documentDate = formatReportDate(row.requestedAt);
+
+  // เวลาในไฟล์ต้องเป็น hh:mm เท่านั้น — ถ้าใบลาไม่มีเวลา ใช้เวลาทำงานมาตรฐาน
+  const inTime = formatReportTime(row.startTime) || DEFAULT_IN_TIME;
+  const outTime = formatReportTime(row.endTime) || DEFAULT_OUT_TIME;
+
+  // ลาครึ่งวัน (รวมถึงลา < 8 ชม.) → QtyDay = 0 (จำนวนชั่วโมงยังอยู่ที่ QtyHrs/QtyMins)
+  const qtyDay = half ? "0" : isHour ? "0" : row.totalDays ?? "0";
 
   return [
     documentNo, // Document
-    formatReportDateTime(row.requestedAt), // DocumentDate
-    row.staffName, // Employee
-    period.month && period.year ? `${period.month}/${period.year}` : "", // Period
+    documentDate, // DocumentDate (DD/MM/YYYY)
+    row.staffCode, // Employee
+    period.month && period.year ? `M${period.year}-${period.month}` : "", // Period
     formatReportDate(row.startDate), // FromDateLeave
     formatReportDate(row.endDate ?? row.startDate), // ToDateLeave
     half ? "1" : "0", // Half
-    halfType, // HalfType
-    row.leaveCaseName, // Type
-    isHour ? row.startTime ?? "" : "", // InTime
-    isHour ? row.endTime ?? "" : "", // OutTime
-    isHour ? "0" : row.totalDays ?? "0", // QtyDay
-    isHour ? quantity.hrs : "0", // QtyHrs
-    isHour ? quantity.mins : "0", // QtyMins
+    "", // HalfType — ไม่ต้องใส่ข้อมูล
+    "", // Type — ไม่ต้องใส่ข้อมูล
+    inTime, // InTime (hh:mm · default 08:00)
+    outTime, // OutTime (hh:mm · default 17:00)
+    qtyDay, // QtyDay (0.5 เมื่อลา < 8 ชม.)
+    showHours ? quantity.hrs : "0", // QtyHrs
+    showHours ? quantity.mins : "0", // QtyMins
     "0", // QtyOverDay
     "0", // QtyOverHrs
     "0", // QtyOverMins
     row.leaveTypeName, // Leave
     row.isPaid ? "1" : "0", // Paid
     "", // Medical
-    row.status === "approved" ? "1" : "0", // Approved
-    approvalFlag(row.approvals, 2), // Approved2
-    row.reason ?? row.cancelReason ?? "", // Comment
-    row.staffCode, // UserId
-    "", // COMID
+    "", // Approved — ไม่ต้องใส่ข้อมูล
+    "", // Approved2 — ไม่ต้องใส่ข้อมูล
+    "", // Comment — ไม่ต้องใส่ข้อมูล
+    EXPORT_USER, // UserId
+    EXPORT_COM_ID, // COMID
     period.month, // Months
     period.year, // Years
-    "", // StatusMail
+    "", // StatusMail — ไม่ต้องใส่ข้อมูล
     "0", // flag
-    row.status, // LeaveRequestStatus
-    row.reason ?? "", // LeaveRequestComment
-    row.staffName, // LeaveRequestUser
-    formatReportDateTime(row.requestedAt), // LeaveRequestDate
-    ...stageCells(review), // LeaveReviewStatus/Comment/User/Date
-    ...stageCells(approve), // LeaveApproveStatus/Comment/User/Date
-    ...stageCells(recheck), // LeaveRecheckStatus/Comment/User/Date
-    row.staffName, // CreateBy
-    lastActorName(row), // ModifyBy
-    formatReportDateTime(row.createdAt), // CreateDate
-    formatReportDateTime(row.updatedAt), // ModifyDate
-    row.leaveId, // rowguid
-    row.attachmentNames.join("; "), // AttachFile
-    "", // PaidRate
-    "", // NoScan
-    "", // Time1
-    "", // Time2
-    "", // Time3
-    "", // Time4
+    EXPORT_STATUS, // LeaveRequestStatus
+    "", // LeaveRequestComment — ไม่ต้องใส่ข้อมูล
+    EXPORT_USER, // LeaveRequestUser
+    documentDate, // LeaveRequestDate (เท่ากับ DocumentDate)
+    "", // LeaveReviewStatus — ไม่ต้องใส่ข้อมูล
+    "", // LeaveReviewComment — ไม่ต้องใส่ข้อมูล
+    "", // LeaveReviewUser — ไม่ต้องใส่ข้อมูล
+    "", // LeaveReviewDate — ไม่ต้องใส่ข้อมูล
+    "", // LeaveApproveStatus — ไม่ต้องใส่ข้อมูล
+    "", // LeaveApproveComment — ไม่ต้องใส่ข้อมูล
+    "", // LeaveApproveUser — ไม่ต้องใส่ข้อมูล
+    "", // LeaveApproveDate — ไม่ต้องใส่ข้อมูล
+    EXPORT_RECHECK_STATUS, // LeaveRecheckStatus
+    "", // LeaveRecheckComment — ไม่ต้องใส่ข้อมูล
+    EXPORT_USER, // LeaveRecheckUser
+    formatBangkokDate(exportedAt), // LeaveRecheckDate (วันที่ export ตามเวลาไทย)
+    "", // CreateBy — ไม่ต้องใส่ข้อมูล
+    "", // ModifyBy — ไม่ต้องใส่ข้อมูล
+    "", // CreateDate — ไม่ต้องใส่ข้อมูล
+    "", // ModifyDate — ไม่ต้องใส่ข้อมูล
+    "", // rowguid — ไม่ต้องใส่ข้อมูล
+    "", // AttachFile — ไม่ต้องใส่ข้อมูล
+    EXPORT_PAID_RATE, // PaidRate
+    "", // NoScan — ไม่ต้องใส่ข้อมูล
+    "", // Time1 — ไม่ต้องใส่ข้อมูล
+    "", // Time2 — ไม่ต้องใส่ข้อมูล
+    "", // Time3 — ไม่ต้องใส่ข้อมูล
+    "", // Time4 — ไม่ต้องใส่ข้อมูล
   ];
 }

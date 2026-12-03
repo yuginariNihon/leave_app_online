@@ -4,6 +4,7 @@ import {
   buildLeaveReportTemplateCells,
   formatReportDate,
   formatReportDateTime,
+  formatReportTime,
   type LeaveReportExportRow,
 } from "@/lib/services/leave/report-template";
 
@@ -70,11 +71,9 @@ const TEMPLATE = [
 
 const baseRow: LeaveReportExportRow = {
   leaveId: "11111111-2222-3333-4444-555555555555",
-  leaveNo: "LV-2026-0001",
+  leaveNo: "NFT-L-00001",
   staffCode: "EMP001",
-  staffName: "สมชาย ใจดี",
   leaveTypeName: "ลาป่วย",
-  leaveCaseName: "ลาป่วยมีใบรับรอง",
   isPaid: true,
   startDate: "2026-12-01T00:00:00.000Z",
   endDate: "2026-12-02T00:00:00.000Z",
@@ -84,22 +83,53 @@ const baseRow: LeaveReportExportRow = {
   startTime: null,
   endTime: null,
   hours: null,
-  status: "approved",
-  reason: "ปวดหัว",
-  cancelReason: null,
   requestedAt: "2026-12-01T03:04:05.000Z",
-  createdAt: "2026-12-01T03:04:05.000Z",
-  updatedAt: "2026-12-02T09:08:07.000Z",
-  approvals: [],
-  attachmentNames: [],
 };
 
-function cells(row: Partial<LeaveReportExportRow> = {}): Record<string, string> {
-  const values = buildLeaveReportTemplateCells({ ...baseRow, ...row });
+/** วันที่ export แบบคงที่ (2026-12-31 UTC) เพื่อให้เทสต์ไม่ขึ้นกับเวลาจริง */
+const EXPORT_DATE = new Date("2026-12-31T00:00:00.000Z");
+
+function cells(
+  row: Partial<LeaveReportExportRow> = {},
+  exportedAt: Date = EXPORT_DATE,
+): Record<string, string> {
+  const values = buildLeaveReportTemplateCells({ ...baseRow, ...row }, exportedAt);
   return Object.fromEntries(
     LEAVE_REPORT_TEMPLATE_COLUMNS.map((column, index) => [column, values[index]]),
   );
 }
+
+/** ช่องที่ผู้ใช้ระบุว่า "ไม่ต้องใส่ข้อมูล" — ต้องว่างเสมอ */
+const BLANK_COLUMNS = [
+  "HalfType",
+  "Type",
+  "Medical",
+  "Approved",
+  "Approved2",
+  "Comment",
+  "StatusMail",
+  "LeaveRequestComment",
+  "LeaveReviewStatus",
+  "LeaveReviewComment",
+  "LeaveReviewUser",
+  "LeaveReviewDate",
+  "LeaveApproveStatus",
+  "LeaveApproveComment",
+  "LeaveApproveUser",
+  "LeaveApproveDate",
+  "LeaveRecheckComment",
+  "CreateBy",
+  "ModifyBy",
+  "CreateDate",
+  "ModifyDate",
+  "rowguid",
+  "AttachFile",
+  "NoScan",
+  "Time1",
+  "Time2",
+  "Time3",
+  "Time4",
+];
 
 describe("LEAVE_REPORT_TEMPLATE_COLUMNS", () => {
   it("ตรงกับ template 57 คอลัมน์และลำดับไม่สลับ", () => {
@@ -110,23 +140,26 @@ describe("LEAVE_REPORT_TEMPLATE_COLUMNS", () => {
 
 describe("buildLeaveReportTemplateCells — คอลัมน์", () => {
   it("คืน 57 เซลล์เสมอ", () => {
-    expect(buildLeaveReportTemplateCells(baseRow)).toHaveLength(57);
+    expect(buildLeaveReportTemplateCells(baseRow, EXPORT_DATE)).toHaveLength(57);
   });
 });
 
 describe("buildLeaveReportTemplateCells — ข้อมูลทั่วไป", () => {
-  it("map เอกสาร พนักงาน ช่วงวัน และรหัสผู้ใช้", () => {
+  it("map เอกสาร วันที่ รหัสพนักงาน และ period", () => {
     const row = cells();
 
-    expect(row.Document).toBe("LV-2026-0001");
-    expect(row.DocumentDate).toBe("01/12/2026 03:04:05");
-    expect(row.Employee).toBe("สมชาย ใจดี");
-    expect(row.UserId).toBe("EMP001");
+    expect(row.Document).toBe("NFT-L-00001");
+    expect(row.DocumentDate).toBe("01/12/2026");
+    expect(row.Employee).toBe("EMP001");
+    expect(row.Period).toBe("M2026-12");
     expect(row.FromDateLeave).toBe("01/12/2026");
     expect(row.ToDateLeave).toBe("02/12/2026");
-    expect(row.Period).toBe("12/2026");
     expect(row.Months).toBe("12");
     expect(row.Years).toBe("2026");
+  });
+
+  it("DocumentDate เป็นวัน/เดือน/ปี เท่านั้น (ไม่มีเวลา)", () => {
+    expect(cells().DocumentDate).not.toContain(":");
   });
 
   it("ใช้ leave_id เป็น Document เมื่อไม่มีเลขที่ใบลา", () => {
@@ -139,69 +172,91 @@ describe("buildLeaveReportTemplateCells — ข้อมูลทั่วไป
     expect(cells({ endDate: null }).ToDateLeave).toBe("01/12/2026");
   });
 
-  it("map ประเภทการลา, เคส, การจ่ายเงิน และสถานะ", () => {
-    const row = cells();
-
-    expect(row.Leave).toBe("ลาป่วย");
-    expect(row.Type).toBe("ลาป่วยมีใบรับรอง");
-    expect(row.Paid).toBe("1");
-    expect(row.Approved).toBe("1");
-    expect(row.LeaveRequestStatus).toBe("approved");
-    expect(row.Comment).toBe("ปวดหัว");
-    expect(row.LeaveRequestComment).toBe("ปวดหัว");
-    expect(row.LeaveRequestUser).toBe("สมชาย ใจดี");
-  });
-
-  it("LeaveType ที่ไม่จ่ายเงิน → Paid = 0", () => {
+  it("map ประเภทการลาและการจ่ายเงิน", () => {
+    expect(cells().Leave).toBe("ลาป่วย");
+    expect(cells().Paid).toBe("1");
     expect(cells({ isPaid: false }).Paid).toBe("0");
   });
+});
 
-  it("ใช้ cancel_reason เป็น Comment เมื่อเป็นใบที่ถูกยกเลิกและไม่มีเหตุผลการลา", () => {
-    const row = cells({ reason: null, cancelReason: "ยกเลิกเพราะลาซ้ำ", status: "cancelled" });
+describe("buildLeaveReportTemplateCells — ค่าคงที่ตามที่กำหนด", () => {
+  it("UserId / LeaveRequestUser / LeaveRecheckUser = ADMIN", () => {
+    const row = cells();
 
-    expect(row.Comment).toBe("ยกเลิกเพราะลาซ้ำ");
-    expect(row.Approved).toBe("0");
+    expect(row.UserId).toBe("ADMIN");
+    expect(row.LeaveRequestUser).toBe("ADMIN");
+    expect(row.LeaveRecheckUser).toBe("ADMIN");
   });
 
-  it("วันที่สร้าง/แก้ไข, rowguid และไฟล์แนบ", () => {
-    const row = cells({ attachmentNames: ["ใบรับรอง.pdf", "สลิป.png"] });
+  it("COMID = NFT, flag = 0, PaidRate = 100", () => {
+    const row = cells();
 
-    expect(row.CreateDate).toBe("01/12/2026 03:04:05");
-    expect(row.ModifyDate).toBe("02/12/2026 09:08:07");
-    expect(row.rowguid).toBe(baseRow.leaveId);
-    expect(row.AttachFile).toBe("ใบรับรอง.pdf; สลิป.png");
-    expect(row.CreateBy).toBe("สมชาย ใจดี");
-    // ยังไม่มีผู้อนุมัติ → ModifyBy fallback เป็นผู้ลา
-    expect(row.ModifyBy).toBe("สมชาย ใจดี");
+    expect(row.COMID).toBe("NFT");
+    expect(row.flag).toBe("0");
+    expect(row.PaidRate).toBe("100");
+  });
+
+  it("LeaveRequestStatus = submit, LeaveRecheckStatus = Submit", () => {
+    const row = cells();
+
+    expect(row.LeaveRequestStatus).toBe("submit");
+    expect(row.LeaveRecheckStatus).toBe("Submit");
+  });
+
+  it("LeaveRequestDate เท่ากับ DocumentDate", () => {
+    const row = cells();
+
+    expect(row.LeaveRequestDate).toBe(row.DocumentDate);
+  });
+
+  it("LeaveRecheckDate = วันที่ export ไฟล์ (เวลาไทย)", () => {
+    expect(cells().LeaveRecheckDate).toBe("31/12/2026");
+    expect(cells({}, new Date("2027-01-05T10:00:00.000Z")).LeaveRecheckDate).toBe("05/01/2027");
+    // 18:00 UTC = 01:00 ของวันถัดไปตามเวลาไทย
+    expect(cells({}, new Date("2026-12-31T18:00:00.000Z")).LeaveRecheckDate).toBe("01/01/2027");
+  });
+});
+
+describe("buildLeaveReportTemplateCells — ช่องที่ไม่ต้องใส่ข้อมูล", () => {
+  it("ว่างเสมอ", () => {
+    const row = cells();
+
+    for (const column of BLANK_COLUMNS) {
+      expect(row[column], column).toBe("");
+    }
+  });
+
+  it("QtyOver* เป็น 0 ตามที่กำหนด", () => {
+    const row = cells();
+
+    for (const column of ["QtyOverDay", "QtyOverHrs", "QtyOverMins"]) {
+      expect(row[column], column).toBe("0");
+    }
   });
 });
 
 describe("buildLeaveReportTemplateCells — ครึ่งวัน", () => {
-  it("ลาเต็มวัน → Half 0, HalfType ว่าง", () => {
-    const row = cells({ leavePeriod: "full_day" });
-
-    expect(row.Half).toBe("0");
-    expect(row.HalfType).toBe("");
+  it("ลาเต็มวัน → Half 0", () => {
+    expect(cells({ leavePeriod: "full_day" }).Half).toBe("0");
   });
 
-  it("ลาครึ่งวันเช้า → Half 1, HalfType M", () => {
+  it("ลาครึ่งวันเช้า → Half 1 และ QtyDay 0", () => {
     const row = cells({ leavePeriod: "morning", totalDays: "0.50" });
 
     expect(row.Half).toBe("1");
-    expect(row.HalfType).toBe("M");
-    expect(row.QtyDay).toBe("0.50");
+    expect(row.QtyDay).toBe("0");
   });
 
-  it("ลาครึ่งวันบ่าย → Half 1, HalfType A", () => {
-    const row = cells({ leavePeriod: "afternoon" });
+  it("ลาครึ่งวันบ่าย → Half 1 และ QtyDay 0", () => {
+    const row = cells({ leavePeriod: "afternoon", totalDays: "0.50" });
 
     expect(row.Half).toBe("1");
-    expect(row.HalfType).toBe("A");
+    expect(row.QtyDay).toBe("0");
   });
 });
 
 describe("buildLeaveReportTemplateCells — รายชั่วโมง", () => {
-  it("แยกชั่วโมงเป็น QtyHrs/QtyMins และเก็บ InTime/OutTime", () => {
+  it("ลา 2.50 ชม. (ไม่ครบ 8) → นับครึ่งวัน (QtyDay 0) แต่เก็บจำนวนชั่วโมง", () => {
     const row = cells({
       leaveMode: "hour",
       hours: "2.50",
@@ -212,9 +267,37 @@ describe("buildLeaveReportTemplateCells — รายชั่วโมง", () 
 
     expect(row.InTime).toBe("09:00");
     expect(row.OutTime).toBe("11:30");
+    expect(row.Half).toBe("1");
     expect(row.QtyDay).toBe("0");
     expect(row.QtyHrs).toBe("2");
     expect(row.QtyMins).toBe("30");
+  });
+
+  it("ลา 3 ชม. (ไม่ครบ 8) → Half 1 และ QtyDay 0", () => {
+    const row = cells({ leaveMode: "hour", hours: "3.00", totalDays: "0.38" });
+
+    expect(row.Half).toBe("1");
+    expect(row.QtyDay).toBe("0");
+    expect(row.QtyHrs).toBe("3");
+    expect(row.QtyMins).toBe("0");
+  });
+
+  it("ลา 7.50 ชม. (ไม่ครบ 8) → Half 1 และ QtyDay 0", () => {
+    const row = cells({ leaveMode: "hour", hours: "7.50", totalDays: "0.94" });
+
+    expect(row.Half).toBe("1");
+    expect(row.QtyDay).toBe("0");
+    expect(row.QtyHrs).toBe("7");
+    expect(row.QtyMins).toBe("30");
+  });
+
+  it("ลา 8 ชม. (ครบวันทำงาน) → ไม่นับครึ่งวัน", () => {
+    const row = cells({ leaveMode: "hour", hours: "8.00", totalDays: "1.00" });
+
+    expect(row.Half).toBe("0");
+    expect(row.QtyDay).toBe("0");
+    expect(row.QtyHrs).toBe("8");
+    expect(row.QtyMins).toBe("0");
   });
 
   it("ปัดเศษนาที เช่น 1.33 ชม. → 1 ชม. 20 นาที", () => {
@@ -224,102 +307,52 @@ describe("buildLeaveReportTemplateCells — รายชั่วโมง", () 
     expect(row.QtyMins).toBe("20");
   });
 
-  it("โหมดรายวัน → QtyHrs/QtyMins = 0 และ InTime/OutTime ว่าง", () => {
-    const row = cells({ leaveMode: "day", hours: null, startTime: "09:00", endTime: "17:00" });
+  it("โหมดรายวัน → QtyHrs/QtyMins = 0 และ InTime/OutTime ใช้เวลามาตรฐาน", () => {
+    const row = cells({ leaveMode: "day", hours: null, startTime: null, endTime: null });
 
-    expect(row.InTime).toBe("");
-    expect(row.OutTime).toBe("");
+    expect(row.InTime).toBe("08:00");
+    expect(row.OutTime).toBe("17:00");
     expect(row.QtyHrs).toBe("0");
     expect(row.QtyMins).toBe("0");
     expect(row.QtyDay).toBe("2.00");
+    expect(row.Half).toBe("0");
+  });
+
+  it("โหมดรายวันที่มีเวลาในใบลา → ใช้เวลาจริง (hh:mm)", () => {
+    const row = cells({ leaveMode: "day", hours: null, startTime: "09:05", endTime: "16:45" });
+
+    expect(row.InTime).toBe("09:05");
+    expect(row.OutTime).toBe("16:45");
+  });
+
+  it("ตัดวินาทีออก — เวลาในไฟล์เป็น hh:mm เท่านั้น", () => {
+    const row = cells({
+      leaveMode: "hour",
+      hours: "1.00",
+      startTime: "8:00:00",
+      endTime: "17:30:45",
+    });
+
+    expect(row.InTime).toBe("08:00");
+    expect(row.OutTime).toBe("17:30");
   });
 });
 
-describe("buildLeaveReportTemplateCells — workflow อนุมัติ", () => {
-  const approvals = [
-    {
-      level: 1,
-      status: "approved",
-      comment: "ตรวจแล้ว",
-      approverName: "หัวหน้า ก",
-      actedAt: "2026-12-01T05:00:00.000Z",
-    },
-    {
-      level: 2,
-      status: "approved",
-      comment: "เห็นชอบ",
-      approverName: "ผู้จัดการ ข",
-      actedAt: "2026-12-02T05:00:00.000Z",
-    },
-    {
-      level: 3,
-      status: "pending",
-      comment: null,
-      approverName: null,
-      actedAt: null,
-    },
-  ];
-
-  it("map level 1 → Review, level 2 → Approve, level 3 → Recheck", () => {
-    const row = cells({ approvals });
-
-    expect(row.LeaveReviewStatus).toBe("approved");
-    expect(row.LeaveReviewComment).toBe("ตรวจแล้ว");
-    expect(row.LeaveReviewUser).toBe("หัวหน้า ก");
-    expect(row.LeaveReviewDate).toBe("01/12/2026 05:00:00");
-
-    expect(row.LeaveApproveStatus).toBe("approved");
-    expect(row.LeaveApproveComment).toBe("เห็นชอบ");
-    expect(row.LeaveApproveUser).toBe("ผู้จัดการ ข");
-    expect(row.LeaveApproveDate).toBe("02/12/2026 05:00:00");
-
-    expect(row.LeaveRecheckStatus).toBe("pending");
-    expect(row.LeaveRecheckComment).toBe("");
-    expect(row.LeaveRecheckUser).toBe("");
-    expect(row.LeaveRecheckDate).toBe("");
+describe("formatReportTime", () => {
+  it("คืน hh:mm ที่ pad ชั่วโมง/นาที 2 หลัก", () => {
+    expect(formatReportTime("8:00")).toBe("08:00");
+    expect(formatReportTime("08:00")).toBe("08:00");
+    expect(formatReportTime("17:5")).toBe("17:05");
+    expect(formatReportTime("08:00:00")).toBe("08:00");
+    expect(formatReportTime("09:30:59")).toBe("09:30");
   });
 
-  it("Approved2 = 1 เมื่อมีขั้น level ≥ 2 ที่อนุมัติแล้ว", () => {
-    expect(cells({ approvals }).Approved2).toBe("1");
-    expect(cells({ approvals: approvals.slice(0, 1) }).Approved2).toBe("0");
-  });
-
-  it("ModifyBy = ผู้อนุมัติคนล่าสุดที่ลงมือ", () => {
-    expect(cells({ approvals }).ModifyBy).toBe("ผู้จัดการ ข");
-  });
-
-  it("ไม่มีขั้นอนุมัติ → ช่อง workflow ว่าง", () => {
-    const row = cells({ approvals: [] });
-
-    for (const column of [
-      "LeaveReviewStatus",
-      "LeaveReviewComment",
-      "LeaveReviewUser",
-      "LeaveReviewDate",
-      "LeaveApproveStatus",
-      "LeaveApproveComment",
-      "LeaveApproveUser",
-      "LeaveApproveDate",
-      "LeaveRecheckStatus",
-      "LeaveRecheckComment",
-      "LeaveRecheckUser",
-      "LeaveRecheckDate",
-    ]) {
-      expect(row[column], column).toBe("");
-    }
-  });
-});
-
-describe("buildLeaveReportTemplateCells — คอลัมน์ที่ระบบไม่มีข้อมูล", () => {
-  it("เว้นว่าง/ศูนย์ตามที่กำหนด (ไม่ทำให้ import พัง)", () => {
-    const row = cells();
-
-    for (const column of ["Medical", "COMID", "StatusMail", "PaidRate", "NoScan", "Time1", "Time2", "Time3", "Time4"]) {
-      expect(row[column], column).toBe("");
-    }
-    for (const column of ["QtyOverDay", "QtyOverHrs", "QtyOverMins", "flag"]) {
-      expect(row[column], column).toBe("0");
-    }
+  it("รองรับ Date ของ @db.Time และคืนค่าว่างเมื่อค่าไม่ถูกต้อง", () => {
+    expect(formatReportTime(new Date(Date.UTC(1970, 0, 1, 8, 0, 0)))).toBe("08:00");
+    expect(formatReportTime(null)).toBe("");
+    expect(formatReportTime("")).toBe("");
+    expect(formatReportTime("not-a-time")).toBe("");
+    expect(formatReportTime("25:00")).toBe("");
   });
 });
 
