@@ -20,7 +20,10 @@ export * from "@/lib/services/leave/mutations";
 export * from "@/lib/services/leave/queries";
 export * from "@/lib/services/leave/calendar";
 export * from "@/lib/services/leave/report";
+<<<<<<< HEAD
 export * from "@/lib/services/leave/report-template";
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
 export * from "@/lib/services/leave/limits";
 export * from "@/lib/services/leave/stalePending";
 

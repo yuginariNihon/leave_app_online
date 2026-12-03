@@ -2,7 +2,11 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+<<<<<<< HEAD
 import { Search, Download, FileText, FileSpreadsheet, Loader2 } from "lucide-react";
+=======
+import { Search, Download, FileText, Loader2 } from "lucide-react";
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,23 +136,31 @@ export default function LeaveReportClient({
     return () => { cancelled = true; };
   }, [buildQuery, currentPage, applyResult]);
 
+<<<<<<< HEAD
   const buildExportParams = () => {
+=======
+  const handleExportCSV = () => {
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
     const params = new URLSearchParams();
     if (appliedFilters.searchTerm) params.set("search", appliedFilters.searchTerm);
     if (appliedFilters.departmentFilter !== "all") params.set("departmentId", appliedFilters.departmentFilter);
     if (appliedFilters.typeFilter !== "all") params.set("leaveTypeId", appliedFilters.typeFilter);
     if (appliedFilters.startDate) params.set("startDate", appliedFilters.startDate);
     if (appliedFilters.endDate) params.set("endDate", appliedFilters.endDate);
+<<<<<<< HEAD
     return params;
   };
 
   const handleExportCSV = () => {
     const params = buildExportParams();
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
     params.set("stream", "true");
 
     downloadFromUrl(`/api/hr/leave-report?${params.toString()}`);
   };
 
+<<<<<<< HEAD
   const handleExportExcel = () => {
     const params = buildExportParams();
     params.set("format", "xlsx");
@@ -156,6 +168,8 @@ export default function LeaveReportClient({
     downloadFromUrl(`/api/hr/leave-report?${params.toString()}`);
   };
 
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
   const exportPDF = async () => {
     const input = document.getElementById("leave-report-table");
     if (!input) return;
@@ -292,6 +306,7 @@ export default function LeaveReportClient({
                   </Button>
                   <Button
                     variant="outline"
+<<<<<<< HEAD
                     onClick={handleExportExcel}
                     className="h-11 px-4 flex items-center gap-2 rounded-xl"
                   >
@@ -300,6 +315,8 @@ export default function LeaveReportClient({
                   </Button>
                   <Button
                     variant="outline"
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
                     onClick={exportPDF}
                     disabled={pdfLoading}
                     className="h-11 px-4 flex items-center gap-2 rounded-xl"

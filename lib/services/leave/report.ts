@@ -1,7 +1,10 @@
 import { LeaveStatus, Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/core/prisma";
 import { timeFromDb } from "@/lib/core/utils";
+<<<<<<< HEAD
 import type { LeaveReportExportRow } from "@/lib/services/leave/report-template";
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
 
 export type LeaveReportRecord = {
   leaveId: string;
@@ -42,6 +45,7 @@ export type LeaveReportResult = {
   limit: number;
 };
 
+<<<<<<< HEAD
 /**
  * สถานะที่หน้ารายงานแสดง (approved / rejected / cancelled)
  * — ใช้กับรายการบนหน้าจอเท่านั้น
@@ -64,6 +68,25 @@ export function buildLeaveReportWhere(
 
   const where: Prisma.DataLeaveWhereInput = {
     leave_status: { in: statuses },
+=======
+export async function getLeaveReport(
+  filters: LeaveReportFilters,
+): Promise<LeaveReportResult> {
+  const {
+    search,
+    departmentId,
+    leaveTypeId,
+    startDate,
+    endDate,
+    page = 1,
+    limit = 20,
+  } = filters;
+
+  const where: Prisma.DataLeaveWhereInput = {
+    leave_status: {
+      in: [LeaveStatus.approved, LeaveStatus.rejected, LeaveStatus.cancelled],
+    },
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
   };
 
   const staffWhere: Prisma.StaffInfoWhereInput = {};
@@ -100,6 +123,7 @@ export function buildLeaveReportWhere(
     };
   }
 
+<<<<<<< HEAD
   return where;
 }
 
@@ -109,6 +133,8 @@ export async function getLeaveReport(
   const { page = 1, limit = 20 } = filters;
   const where = buildLeaveReportWhere(filters);
 
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
   const [data, countGroup] = await Promise.all([
     prisma.dataLeave.findMany({
       where,
@@ -122,7 +148,11 @@ export async function getLeaveReport(
         },
         leaveType: { select: { leave_type_name: true } },
       },
+<<<<<<< HEAD
       orderBy: [{ created_at: "desc" }, { leave_id: "asc" }],
+=======
+      orderBy: { created_at: "desc" },
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -164,6 +194,7 @@ export async function getLeaveReport(
     limit,
   };
 }
+<<<<<<< HEAD
 
 /**
  * เงื่อนไขสำหรับไฟล์ส่งออกรายงานการลารายเดือน
@@ -241,3 +272,5 @@ export async function getLeaveReportExportRows(
     requestedAt: item.requested_at.toISOString(),
   }));
 }
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94

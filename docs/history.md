@@ -3,6 +3,7 @@
 > ย้ายมาจาก `AGENTS.md` (2026-11-18) เพื่อให้ไฟล์ instruction อ่านง่าย
 > รายการใหม่ให้เพิ่ม **บนสุด** ของรายการ (ใหม่ → เก่า) แล้วอัปเดต `AGENTS.md` แค่บรรทัดสรุป
 
+<<<<<<< HEAD
 - **เปลี่ยนรูปแบบเลขที่ใบลาเป็น `NFT-L-00000` (2026-12-03)** — `formatLeaveNo()` ใน `lib/services/leave/leaveNumberService.ts` เปลี่ยนจาก `YYYY-NNNN` เป็น `NFT-L-` + ลำดับ 5 หลัก. เนื่องจากรูปแบบใหม่ไม่มีปี ตัวนับจึงเปลี่ยนเป็น **ลำดับรวมทั้งระบบ** โดยใช้ `LeaveCounter` แถว sentinel `year = 0` (ไม่แตะ schema) — ถ้ายังรีเซ็ตตามปี เลขจะซ้ำข้ามปีและชน unique constraint ของ `leave_no`. `allocateLeaveNo(tx)` ไม่รับ `year` แล้ว (caller ใน `mutations.ts` อัปเดตแล้ว) · เพิ่ม `tests/leaveNumber.test.ts` (2) · ข้อมูลเก่ายังคงรูปแบบเดิม (ไม่ backfill) · Verify: tsc clean · lint 0 · vitest **155/155** (19 ไฟล์) · build 80/80
 - **ส่งออกรายงานการลารายเดือนตาม template ระบบเดิม 57 คอลัมน์ (2026-12-03)** — เปลี่ยนไฟล์ CSV ของ `/api/hr/leave-report?stream=true` จาก 10 คอลัมน์ไทยเป็น 57 คอลัมน์ตาม template (`Document` … `Time4`) โดยไม่แตะ schema/UI:
   - `lib/services/leave/report-template.ts` ใหม่ — pure module: `LEAVE_REPORT_TEMPLATE_COLUMNS` + `buildLeaveReportTemplateCells()` (ไม่ import Prisma → เทสต์ได้โดยไม่ต้องมี DB) พร้อมตาราง mapping ในคอมเมนต์หัวไฟล์
@@ -14,6 +15,8 @@
   - เงื่อนไขส่งออก: **เฉพาะ `leave_status = approved`** (ใบที่อนุมัติขั้นสุดท้ายเรียบร้อยแล้ว) ผ่าน `buildLeaveReportExportWhere()` — ใบ `pending`/`rejected`/`cancelled` ไม่ถูก export ส่วนรายการบนหน้าจอยังแสดง `approved/rejected/cancelled` เหมือนเดิม (`buildLeaveReportWhere`)
   - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **167/167** (21 ไฟล์) · `next build` **80/80** · smoke `/dashboard/hr/leave-report` 307 · `/api/hr/leave-report` 401 · `/api/hr/leave-report?stream=true` 401
   - ระหว่าง verify เจอ `node_modules/lucide-react` ติดตั้งไม่ครบ (ไม่มี `dist/cjs`, icon esm แค่ 772/~1,950 ไฟล์) → ลบ + `npm i lucide-react@1.14.0` ใหม่ (ตอนนี้ 3,904 ไฟล์) ไม่ใช่บั๊กของโค้ดโปรเจกต์
+=======
+>>>>>>> 96be8f8de13634d3aa1130fac506dfee9ff6da94
 - **ปิดช่องโหว่ RBAC ระดับหน้า + กัน privilege escalation ตอนสร้างพนักงาน (2026-11-27)** — ผลตรวจ: ไม่มีทางเข้า `/dashboard/admin/*` ด้วยสิทธิ์ต่ำกว่า SUPER_ADMIN (proxy ตรวจ session จาก DB + page permission จาก `PageResource`; `/api/admin/*` = `requireSuperAdmin`, `/api/hr/*` = `requireHR` ครบ 34 ไฟล์; ทดสอบ path normalization แล้วได้ 307 ทุกแบบ) แต่เจอ 4 จุดอ่อนที่แก้แล้ว:
   - **P1 seed ต้องไม่ re-grant สิทธิ์ที่ถูกถอด** (`lib/policy/page-sync.ts` ใหม่ + `lib/services/admin/rolePermissionService.ts`): แยก `planPageSync()` เป็น pure function — หน้าที่มีแถวอยู่แล้ว **ห้ามแตะ role** แก้ได้แค่ `page_name`/`group_name`; default role ถูกผูกเฉพาะตอนสร้างแถวใหม่ (เมนูใหม่/ติดตั้งใหม่). เดิม `GET /api/admin/page-permissions` เรียก seed ทุกครั้งและเติม default role ที่ SUPER_ADMIN ถอดออกไปแล้วกลับมา → ถอดสิทธิ์ไม่เคยติด. เปลี่ยน caller 3 จุดเป็น `ensurePageResources()`
   - **P2 proxy เป็น default-deny** (`proxy.ts`): `if (!match) redirect("/dashboard")` — เดิม path ที่ไม่ตรง `PAGE_KEY_BY_PREFIX` ถูกปล่อยผ่านด้วย session อย่างเดียว (หน้าใหม่ที่ลืมลงทะเบียนเมนูจะเปิดให้ผู้ใช้ที่ล็อกอินทุกคน). เพิ่ม `tests/dashboardRouteCoverage.test.ts` ไล่ `app/dashboard/**/page.tsx` เทียบ prefix + allow-list และกัน prefix ทับกัน
