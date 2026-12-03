@@ -1,0 +1,183 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { useFilterWithApply } from "@/hooks/useFilterWithApply";
+import { usePagination } from "@/hooks/usePagination";
+import { DataTable } from "@/components/shared/DataTable";
+import { Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+import { StaffTable } from "@/components/hr/StaffTable";
+import { Pagination } from "@/components/leave-history/Pagination";
+import type { StaffListItem } from "@/lib/services/leaveService";
+
+import { AppBreadcrumb } from "@/components/layout/AppBreadcrumb";
+import { Button } from "@/components/ui/button";
+import { apiFetch } from "@/lib/core/api";
+
+type Props = {
+  initialData: StaffListItem[];
+  initialTotal: number;
+  initialTotalPages: number;
+};
+
+export default function StaffListClient({
+  initialData,
+  initialTotal,
+  initialTotalPages,
+}: Props) {
+  const [fetchKey, setFetchKey] = useState(0);
+
+  const { live: { searchTerm, statusFilter }, setFilter, applied: appliedFilters, page: currentPage, setPage: setCurrentPage, submit: handleSearchSubmit } = useFilterWithApply({
+    searchTerm: "",
+    statusFilter: "all",
+    departmentFilter: "all",
+  });
+
+  const [data, setData] = useState<StaffListItem[]>(initialData);
+  const [total, setTotal] = useState(initialTotal);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [togglingIds, setTogglingIds] = useState<string[]>([]);
+
+  const pagination = usePagination({
+    page: currentPage,
+    setPage: setCurrentPage,
+    initialTotalPages: initialTotalPages,
+  });
+  const applyResult = pagination.applyResult;
+
+  // Initial page data is rendered by the server, so skip the very first refetch.
+  const skipFirstFetch = useRef(true);
+
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setFetchKey((k) => k + 1);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const handleToggleActive = async (staffId: string, currentActive: boolean) => {
+    setTogglingIds((prev) => [...prev, staffId]);
+    try {
+      await apiFetch(`/api/hr/staff/${staffId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !currentActive }),
+      });
+      setData((prev) =>
+        prev.map((s) =>
+          s.staffId === staffId ? { ...s, isActive: !currentActive } : s,
+        ),
+      );
+    } catch {
+      toast.error("ไม่สามารถเปลี่ยนสถานะพนักงานได้");
+    } finally {
+      setTogglingIds((prev) => prev.filter((id) => id !== staffId));
+    }
+  };
+
+  useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
+    let cancelled = false;
+
+    async function fetchData() {
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams();
+        if (appliedFilters.searchTerm) params.set("search", appliedFilters.searchTerm);
+        if (appliedFilters.statusFilter !== "all") params.set("status", appliedFilters.statusFilter);
+        if (appliedFilters.departmentFilter !== "all") params.set("departmentId", appliedFilters.departmentFilter);
+        params.set("page", String(currentPage));
+
+        const json = await apiFetch<{ data: StaffListItem[]; total: number; totalPages: number }>(`/api/hr/staff?${params}`);
+        if (!cancelled) {
+          setData(json.data ?? []);
+          setTotal(json.total ?? 0);
+          applyResult(json);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Unknown error");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    fetchData();
+    return () => { cancelled = true; };
+  }, [appliedFilters, currentPage, fetchKey, applyResult]);
+
+  return (
+        <>
+
+        <AppBreadcrumb
+          items={[{ label: "Home", href: "/dashboard" }, { label: "HR" }, { label: "Staff List" }]}
+          className="mb-4"
+        />
+
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-md mb-6">
+          <div>
+            <h1 className="text-[32px] font-bold leading-[40px] tracking-[-0.02em] text-[#070235]">รายชื่อพนักงาน</h1>
+            <p className="text-[14px] leading-[20px] text-[#47464f]">Manage employee records and employment details.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full md:w-auto">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#787680] w-[20px] h-[20px]" />
+              <Input
+                className="pl-10 h-11 border-[#c8c5d0] focus-visible:ring-secondary/20 rounded-lg text-[14px] w-full md:w-[200px]"
+                placeholder="ค้นหารหัสพนักงาน..."
+                value={searchTerm}
+                onChange={(e) => setFilter("searchTerm", e.target.value)}
+              />
+            </div>
+            
+            <div className="w-full md:w-auto">
+              <Select value={statusFilter} onValueChange={(v) => setFilter("statusFilter", v)}>
+                <SelectTrigger className="w-full md:w-[160px] !h-11 border-[#c8c5d0] rounded-lg">
+                  <SelectValue placeholder="สถานะ" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">สถานะ: ทั้งหมด</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              type="button"
+              onClick={handleSearchSubmit}
+              className="bg-[#6063ee] hover:bg-secondary text-white font-semibold rounded-lg h-11 px-4 text-[12px] tracking-[0.05em] uppercase flex items-center gap-2 shadow-sm"
+            >
+              <Search className="w-[18px] h-[18px]" />
+              ค้นหา
+            </Button>
+          </div>
+        </div>
+
+        <DataTable
+          title="Master List"
+          subtitle={`Showing ${total} employees`}
+          loading={loading}
+          error={error}
+          pagination={<Pagination {...pagination.paginationProps} />}
+        >
+          <StaffTable data={data} onToggleActive={handleToggleActive} togglingIds={togglingIds} />
+        </DataTable>
+
+        </>
+  );
+}
