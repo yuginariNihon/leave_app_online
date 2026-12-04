@@ -15,7 +15,7 @@ export default function EditLeaveTypePage() {
   const leaveTypeId = searchParams.get("leaveTypeId");
 
   const [loading, setLoading] = useState(true);
-  const [defaultValues, setDefaultValues] = useState<{ leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; requiresAttachment?: boolean } | undefined>();
+  const [defaultValues, setDefaultValues] = useState<{ leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; paidValue?: number | null; requiresAttachment?: boolean } | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -24,11 +24,12 @@ export default function EditLeaveTypePage() {
     if (!leaveTypeId) return;
     async function load() {
       try {
-        const json = await apiFetch<{ data: { leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; requiresAttachment?: boolean } }>(`/api/hr/leave-types/${leaveTypeId}`);
+        const json = await apiFetch<{ data: { leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; paidValue?: number; requiresAttachment?: boolean } }>(`/api/hr/leave-types/${leaveTypeId}`);
         setDefaultValues({
           leaveTypeName: json.data.leaveTypeName,
           maxDaysPerYear: json.data.maxDaysPerYear,
           isPaid: json.data.isPaid,
+          paidValue: json.data.paidValue ?? 0,
           requiresAttachment: json.data.requiresAttachment,
         });
       } catch {

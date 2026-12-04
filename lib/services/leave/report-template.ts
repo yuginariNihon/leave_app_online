@@ -36,7 +36,7 @@
  * | LeaveRecheckUser                  | ค่าคงที่ `ADMIN`                                              |
  * | LeaveRecheckDate                  | วันที่ export ไฟล์ (`DD/MM/YYYY`)                              |
  * | CreateBy / ModifyBy / CreateDate / ModifyDate / rowguid / AttachFile | ไม่ต้องใส่ข้อมูล → ว่าง |
- * | PaidRate                          | `100`                                                         |
+ * | PaidRate                          | `LeaveType.paid_value` (เปอร์เซ็นการจ่าย)                      |
  * | NoScan / Time1–4                  | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
  *
  * หมายเหตุ: ค่าธง (Half/Paid/flag) ใช้ 1/0 เพื่อให้ Excel/ระบบเดิมอ่านต่อได้
@@ -115,6 +115,8 @@ export type LeaveReportExportRow = {
   staffCode: string;
   leaveTypeName: string;
   isPaid: boolean;
+  /** เปอร์เซ็นการจ่ายของประเภทลา (`LeaveType.paid_value`) */
+  paidValue: number;
   startDate: string | null;
   endDate: string | null;
   totalDays: string | null;
@@ -222,7 +224,6 @@ const EXPORT_USER = "ADMIN";
 const EXPORT_COM_ID = "NFT";
 const EXPORT_STATUS = "submit";
 const EXPORT_RECHECK_STATUS = "Submit";
-const EXPORT_PAID_RATE = "100";
 /** เวลาทำงานมาตรฐาน — ใช้เมื่อใบลาไม่มีเวลาเข้า/ออก (ส่วนใหญ่คือลาเต็มวัน) */
 const DEFAULT_IN_TIME = "08:00";
 const DEFAULT_OUT_TIME = "17:00";
@@ -240,7 +241,7 @@ function leaveHours(hours: string | null): number {
  *
  * ช่องที่ผู้ใช้ระบุว่า "ไม่ต้องใส่ข้อมูล" จะคืนค่าว่างเสมอ แม้ข้อมูลจะมีใน DB
  * ค่าคงที่: UserId/LeaveRequestUser/LeaveRecheckUser = ADMIN · COMID = NFT
- * · LeaveRequestStatus = submit · LeaveRecheckStatus = Submit · PaidRate = 100
+ * · LeaveRequestStatus = submit · LeaveRecheckStatus = Submit
  *
  * เวลา (`InTime`/`OutTime`) ส่งออกเป็น `hh:mm` เท่านั้น — ถ้าใบลาไม่มีเวลา
  * จะใช้ 08:00 / 17:00 ตามเวลาทำงานมาตรฐาน (รูปแบบนี้ใช้เฉพาะไฟล์ export)
@@ -332,7 +333,7 @@ export function buildLeaveReportTemplateCells(
     "", // ModifyDate — ไม่ต้องใส่ข้อมูล
     "", // rowguid — ไม่ต้องใส่ข้อมูล
     "", // AttachFile — ไม่ต้องใส่ข้อมูล
-    EXPORT_PAID_RATE, // PaidRate
+    String(row.paidValue), // PaidRate (เปอร์เซ็นการจ่ายของประเภทลา)
     "", // NoScan — ไม่ต้องใส่ข้อมูล
     "", // Time1 — ไม่ต้องใส่ข้อมูล
     "", // Time2 — ไม่ต้องใส่ข้อมูล

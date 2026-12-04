@@ -44,6 +44,12 @@ export const createLeaveTypeSchema = z.object({
   leaveTypeName: z.string().min(1, "กรุณากรอกชื่อประเภทการลา"),
   maxDaysPerYear: z.coerce.number().int().positive().optional().nullable(),
   isPaid: z.boolean().optional(),
+  paidValue: z.coerce
+    .number()
+    .int("เปอร์เซ็นการจ่ายต้องเป็นจำนวนเต็ม")
+    .min(0, "เปอร์เซ็นการจ่ายต้องไม่น้อยกว่า 0")
+    .max(100, "เปอร์เซ็นการจ่ายต้องไม่เกิน 100")
+    .optional(),
   requiresAttachment: z.boolean().optional(),
 });
 
@@ -53,6 +59,12 @@ export const updateLeaveTypeSchema = z.object({
   leaveTypeName: z.string().min(1, "กรุณากรอกชื่อประเภทการลา"),
   maxDaysPerYear: z.coerce.number().int().positive().optional().nullable(),
   isPaid: z.boolean().optional(),
+  paidValue: z.coerce
+    .number()
+    .int("เปอร์เซ็นการจ่ายต้องเป็นจำนวนเต็ม")
+    .min(0, "เปอร์เซ็นการจ่ายต้องไม่น้อยกว่า 0")
+    .max(100, "เปอร์เซ็นการจ่ายต้องไม่เกิน 100")
+    .optional(),
   requiresAttachment: z.boolean().optional(),
 });
 

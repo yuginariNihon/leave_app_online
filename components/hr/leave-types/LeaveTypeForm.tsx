@@ -11,7 +11,7 @@ import z from "zod";
 
 interface LeaveTypeFormProps {
   mode: "create" | "edit";
-  defaultValues?: { leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; requiresAttachment?: boolean };
+  defaultValues?: { leaveTypeName: string; maxDaysPerYear?: number | null; isPaid?: boolean; paidValue?: number | null; requiresAttachment?: boolean };
   isSubmitting: boolean;
   isSuccess: boolean;
   submitError: string;
@@ -29,7 +29,7 @@ export function LeaveTypeForm({
 }: LeaveTypeFormProps) {
   const form = useForm<z.input<typeof createLeaveTypeSchema>, unknown, z.output<typeof createLeaveTypeSchema>>({
     resolver: zodResolver(createLeaveTypeSchema),
-    defaultValues: defaultValues ?? { leaveTypeName: "", maxDaysPerYear: null, isPaid: true, requiresAttachment: false },
+    defaultValues: defaultValues ?? { leaveTypeName: "", maxDaysPerYear: null, isPaid: true, paidValue: 0, requiresAttachment: false },
   });
   const {
     register,
@@ -96,6 +96,24 @@ export function LeaveTypeForm({
               ไม่ได้เงิน
             </Toggle>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-semibold text-[#45464d] tracking-wide">
+            เปอร์เซ็นการจ่าย (%)
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            {...register("paidValue")}
+            className="w-full px-4 py-3 rounded-xl border border-[#c6c6cd] bg-white text-base transition-all outline-none focus:border-[#2563EB] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.1)]"
+            placeholder="0"
+          />
+          {errs.paidValue && (
+            <p className="text-sm text-red-500">{errs.paidValue?.message as string}</p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">

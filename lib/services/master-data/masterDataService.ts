@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/core/prisma";
 import { ConflictError, NotFoundError } from "@/lib/core/errors";
+import { DEFAULT_LEAVE_CASE_NAME } from "@/lib/services/leave/queries";
 
 // ────────────────────────────────────
 // Department CRUD
@@ -454,6 +455,7 @@ export type LeaveTypeListItem = {
   leaveTypeName: string;
   maxDaysPerYear: number | null;
   isPaid: boolean;
+  paidValue: number;
   requiresAttachment: boolean;
   isActive: boolean;
   leaveCaseCount: number;
@@ -473,6 +475,7 @@ export async function getLeaveTypes(): Promise<LeaveTypeListItem[]> {
     leaveTypeName: t.leave_type_name,
     maxDaysPerYear: t.max_days_per_year,
     isPaid: t.is_paid,
+    paidValue: t.paid_value,
     requiresAttachment: t.requires_attachment,
     isActive: t.is_active,
     leaveCaseCount: t._count.leaveCases,
@@ -493,6 +496,7 @@ export async function getLeaveTypeById(id: string) {
     leaveTypeName: lt.leave_type_name,
     maxDaysPerYear: lt.max_days_per_year,
     isPaid: lt.is_paid,
+    paidValue: lt.paid_value,
     requiresAttachment: lt.requires_attachment,
     isActive: lt.is_active,
     leaveCaseCount: lt._count.leaveCases,
@@ -504,6 +508,7 @@ export async function createLeaveType(data: {
   leaveTypeName: string;
   maxDaysPerYear?: number | null;
   isPaid?: boolean;
+  paidValue?: number;
   requiresAttachment?: boolean;
 }) {
   const existing = await prisma.leaveType.findUnique({
@@ -519,7 +524,12 @@ export async function createLeaveType(data: {
       leave_type_name: data.leaveTypeName,
       max_days_per_year: data.maxDaysPerYear ?? null,
       is_paid: data.isPaid ?? true,
+      paid_value: data.paidValue ?? 0,
       requires_attachment: data.requiresAttachment ?? false,
+      // ทุกประเภทการลาต้องมีอย่างน้อย 1 กรณี (leave_case_id เป็น NOT NULL)
+      leaveCases: {
+        create: { case_name: DEFAULT_LEAVE_CASE_NAME, is_active: true },
+      },
     },
   });
 
@@ -528,6 +538,7 @@ export async function createLeaveType(data: {
     leaveTypeName: lt.leave_type_name,
     maxDaysPerYear: lt.max_days_per_year,
     isPaid: lt.is_paid,
+    paidValue: lt.paid_value,
     requiresAttachment: lt.requires_attachment,
     isActive: lt.is_active,
   };
@@ -539,6 +550,7 @@ export async function updateLeaveType(
     leaveTypeName: string;
     maxDaysPerYear?: number | null;
     isPaid?: boolean;
+    paidValue?: number;
     requiresAttachment?: boolean;
   },
 ) {
@@ -559,6 +571,7 @@ export async function updateLeaveType(
       leave_type_name: data.leaveTypeName,
       max_days_per_year: data.maxDaysPerYear ?? null,
       is_paid: data.isPaid ?? true,
+      paid_value: data.paidValue ?? 0,
       requires_attachment: data.requiresAttachment ?? false,
       updated_at: new Date(),
     },
@@ -569,6 +582,7 @@ export async function updateLeaveType(
     leaveTypeName: lt.leave_type_name,
     maxDaysPerYear: lt.max_days_per_year,
     isPaid: lt.is_paid,
+    paidValue: lt.paid_value,
     requiresAttachment: lt.requires_attachment,
     isActive: lt.is_active,
   };

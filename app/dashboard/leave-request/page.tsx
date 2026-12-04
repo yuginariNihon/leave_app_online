@@ -104,6 +104,17 @@ export default function LeaveRequestPage() {
 
   const isHour = leaveMode === "hour";
 
+  // แสดงเฉพาะประเภทการลาที่ผู้ใช้มีสิทธิ์ (มีโควตาของปีนี้ใน /api/leave-quota)
+  // โดยคงประเภทที่กำลังเลือกอยู่ไว้ด้วย เผื่อกรณี prefill ตอนแก้ไขที่ยังไม่มีแถวโควตา
+  const availableLeaveTypeOptions = useMemo(() => {
+    const withQuota = leaveTypeOptions.filter((option) => leaveQuota[option.id] != null);
+    if (leaveTypeId && !withQuota.some((option) => option.id === leaveTypeId)) {
+      const current = leaveTypeOptions.find((option) => option.id === leaveTypeId);
+      if (current) return [...withQuota, current];
+    }
+    return withQuota;
+  }, [leaveTypeOptions, leaveQuota, leaveTypeId]);
+
   // Calculate leave days (exclude Sundays and holidays)
   const dayCount = useMemo(() => {
     if (!startDate || !endDate) return 0;
@@ -323,7 +334,7 @@ export default function LeaveRequestPage() {
 
             <LeaveForm
               form={form}
-              leaveTypeOptions={leaveTypeOptions}
+              leaveTypeOptions={availableLeaveTypeOptions}
               leaveCaseOptions={leaveCaseOptions}
               leaveQuota={leaveQuota}
               isQuotaExceeded={isQuotaExceeded}

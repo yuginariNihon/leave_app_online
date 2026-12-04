@@ -96,6 +96,12 @@ export default function LeaveTypesPage() {
       ),
     },
     {
+      key: "paidValue",
+      header: "เปอร์เซ็นการจ่าย (%)",
+      align: "center",
+      cell: (lt) => `${lt.paidValue ?? 0}%`,
+    },
+    {
       key: "attachment",
       header: "ต้องแนบเอกสาร",
       align: "center",

@@ -50,6 +50,55 @@ export async function getActiveLeaveOptions(): Promise<LeaveFormOptions> {
   };
 }
 
+/** ชื่อกรณีการลาเริ่มต้น สำหรับประเภทการลาที่ยังไม่มีกรณีใด ๆ */
+export const DEFAULT_LEAVE_CASE_NAME = "ไม่มีกรณีการลา";
+
+/**
+ * สร้างกรณีการลา "ไม่มีกรณีการลา" ให้ประเภทการลาที่ยังไม่มีกรณีที่ใช้งานอยู่
+ *
+ * `DataLeave.leave_case_id` เป็น NOT NULL (FK ไปยัง LeaveCase) — ถ้าประเภทการลา
+ * ไม่มีกรณีเลย ผู้ใช้จะยื่นใบลาไม่ได้ ฟังก์ชันนี้จึงเติมกรณีเริ่มต้นให้อัตโนมัติ
+ * ใช้ `upsert` บน unique (leave_type_id, case_name) จึงเรียกซ้ำได้อย่างปลอดภัย
+ * และจะสร้างเฉพาะประเภทที่ไม่มีกรณีที่ active เท่านั้น
+ */
+export async function ensureDefaultLeaveCases(): Promise<void> {
+  const activeTypes = await prisma.leaveType.findMany({
+    where: { is_active: true },
+    select: { leave_type_id: true },
+  });
+  if (activeTypes.length === 0) return;
+
+  const activeCases = await prisma.leaveCase.findMany({
+    where: {
+      is_active: true,
+      leave_type_id: { in: activeTypes.map((t) => t.leave_type_id) },
+    },
+    select: { leave_type_id: true },
+  });
+  const typesWithCases = new Set(activeCases.map((c) => c.leave_type_id));
+  const missing = activeTypes.filter((t) => !typesWithCases.has(t.leave_type_id));
+  if (missing.length === 0) return;
+
+  await prisma.$transaction(
+    missing.map((t) =>
+      prisma.leaveCase.upsert({
+        where: {
+          leave_type_id_case_name: {
+            leave_type_id: t.leave_type_id,
+            case_name: DEFAULT_LEAVE_CASE_NAME,
+          },
+        },
+        update: { is_active: true },
+        create: {
+          leave_type_id: t.leave_type_id,
+          case_name: DEFAULT_LEAVE_CASE_NAME,
+          is_active: true,
+        },
+      }),
+    ),
+  );
+}
+
 /**
  * Validates that staff, leave type, and leave case exist, are active,
  * and that the leave case belongs to the leave type.

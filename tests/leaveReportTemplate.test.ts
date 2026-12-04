@@ -75,6 +75,7 @@ const baseRow: LeaveReportExportRow = {
   staffCode: "EMP001",
   leaveTypeName: "ลาป่วย",
   isPaid: true,
+  paidValue: 100,
   startDate: "2026-12-01T00:00:00.000Z",
   endDate: "2026-12-02T00:00:00.000Z",
   totalDays: "2.00",
@@ -188,12 +189,17 @@ describe("buildLeaveReportTemplateCells — ค่าคงที่ตามท
     expect(row.LeaveRecheckUser).toBe("ADMIN");
   });
 
-  it("COMID = NFT, flag = 0, PaidRate = 100", () => {
+  it("COMID = NFT, flag = 0", () => {
     const row = cells();
 
     expect(row.COMID).toBe("NFT");
     expect(row.flag).toBe("0");
-    expect(row.PaidRate).toBe("100");
+  });
+
+  it("PaidRate = LeaveType.paid_value (เปอร์เซ็นการจ่าย)", () => {
+    expect(cells().PaidRate).toBe("100");
+    expect(cells({ paidValue: 50 }).PaidRate).toBe("50");
+    expect(cells({ paidValue: 0 }).PaidRate).toBe("0");
   });
 
   it("LeaveRequestStatus = submit, LeaveRecheckStatus = Submit", () => {

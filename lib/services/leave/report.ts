@@ -216,6 +216,7 @@ export async function getLeaveReportExportRows(
         select: {
           leave_type_name: true,
           is_paid: true,
+          paid_value: true,
         },
       },
     },
@@ -230,6 +231,7 @@ export async function getLeaveReportExportRows(
     staffCode: item.staff.staff_code,
     leaveTypeName: item.leaveType.leave_type_name,
     isPaid: item.leaveType.is_paid,
+    paidValue: item.leaveType.paid_value,
     startDate: item.start_date?.toISOString() ?? null,
     endDate: item.end_date?.toISOString() ?? null,
     totalDays: item.total_days?.toString() ?? null,

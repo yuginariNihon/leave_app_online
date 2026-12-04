@@ -139,6 +139,7 @@ model LeaveType {
   max_days_per_year Int?
 
   is_paid             Boolean @default(true)
+  paid_value          Int @default(0)
   requires_attachment Boolean @default(false)
   is_active           Boolean @default(true)
 

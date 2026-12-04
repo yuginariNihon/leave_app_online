@@ -103,8 +103,12 @@ export default function LeaveQuotaClient({ initialLeaveTypes }: Props) {
     setInfo(null);
     setInfoError("");
     setSelectedIds(new Set());
-    setMaxDays("");
     setSearchTerm("");
+    // default จำนวนวันลาสูงสุดจาก "จำนวนวันสูงสุด/ปี" ของประเภทการลาที่เลือก
+    const selectedType = leaveTypes.find((lt) => lt.leaveTypeId === value);
+    setMaxDays(
+      selectedType?.maxDaysPerYear != null ? String(selectedType.maxDaysPerYear) : "",
+    );
     loadMissing(value);
   };
 
