@@ -67,6 +67,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `.next` cache clean occasionally for stale route types.
 - Prisma enum types → server; `@/lib/generated/prisma/enums` const objects → client.
 - "ผ่านขั้นแรกแล้ว" = `LeaveApproval.approver_id IS NOT NULL` (a human acted). Auto-approved rows never set `approver_id`, so an auto-skipped first level does NOT lock editing.
+- **ลาครึ่งวัน = 4 ชั่วโมงจากกะ**: เช้า = 4 ชม.แรกของกะ, บ่าย = 4 ชม.สุดท้าย (กะสั้นกว่า 8 ชม. แบ่งครึ่งตามความยาวจริง; กะข้ามคืนไม่รองรับ) — เวลาถูกเก็บใน `start_time`/`end_time` ของใบลา, **ไม่เก็บ shift**, `total_days` ยังเป็น 0.5 · helper อยู่ที่ `lib/core/shift-time.ts`
 - **แถบ progress ห้าม `start()` ถ้า pathname ไม่เปลี่ยน** — `finish()` ผูกกับ `usePathname()` เท่านั้น ถ้า start แล้วปลายทางเป็น path เดิม (หรือเปลี่ยนแค่ query) แถบจะค้างที่ 90% ตลอดไป. ใช้ `compareHref()` จาก `@/lib/core/url` ตัดสินก่อน `start()` เสมอ (มี safety timeout 15s เป็นตาข่ายสุดท้าย)
 
 ## Next Steps

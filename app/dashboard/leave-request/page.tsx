@@ -22,6 +22,7 @@ import { LeaveForm } from "@/components/leave-request/LeaveForm";
 
 import { leaveFormSchema, LeaveFormValues } from "@/lib/schemas";
 import { useLeaveOptions } from "@/hooks/useLeaveOptions";
+import { useShiftOptions } from "@/hooks/useShiftOptions";
 import { WarningBanner, WarningBannerGroup } from "@/components/ui/warning-banner";
 import { AppBreadcrumb } from "@/components/layout/AppBreadcrumb";
 import { ResultErrorOverlay } from "@/components/leave-request/ResultErrorOverlay";
@@ -46,6 +47,7 @@ export default function LeaveRequestPage() {
   const [isSuccess, setIsSuccess] = useState(false);
 
   const { leaveTypeOptions, leaveCaseOptions, optionsLoading, optionsError } = useLeaveOptions();
+  const { shiftOptions, shiftsLoading, shiftsError } = useShiftOptions();
 
   // React Hook Form
   const form = useForm<LeaveFormValues>({
@@ -173,7 +175,8 @@ export default function LeaveRequestPage() {
       if (end) form.setValue("endDate", end);
       if (reason) form.setValue("reason", reason);
       const period = searchParams.get("leavePeriod");
-      if (period === "full_day") form.setValue("leavePeriod", period);
+      if (period === "full_day" || period === "morning" || period === "afternoon")
+        form.setValue("leavePeriod", period);
       const elMode = searchParams.get("leaveMode");
       if (elMode === "day" || elMode === "hour") form.setValue("leaveMode", elMode);
       const sTime = searchParams.get("startTime");
@@ -214,6 +217,8 @@ export default function LeaveRequestPage() {
           leaveMode: values.leaveMode,
           startTime: values.startTime,
           endTime: values.endTime,
+          shiftStartTime: values.shiftStartTime,
+          shiftEndTime: values.shiftEndTime,
         }),
       });
       leaveId = json.data.leave_id;
@@ -325,10 +330,11 @@ export default function LeaveRequestPage() {
               </p>
             )}
 
-            {(holidayError || quotaError) && (
+            {(holidayError || quotaError || shiftsError) && (
               <WarningBannerGroup>
                 <WarningBanner message={holidayError} />
                 <WarningBanner message={quotaError} />
+                <WarningBanner message={shiftsError} />
               </WarningBannerGroup>
             )}
 
@@ -340,6 +346,8 @@ export default function LeaveRequestPage() {
               isQuotaExceeded={isQuotaExceeded}
               unassignedLeaveTypeIds={unassignedLeaveTypeIds}
               optionsLoading={optionsLoading}
+              shiftOptions={shiftOptions}
+              shiftsLoading={shiftsLoading}
               dayCount={effectiveDays}
               onSubmit={handleSubmit}
               holidays={holidays}

@@ -78,6 +78,8 @@ export async function PATCH(
       leaveMode: input.leaveMode,
       startTime: input.startTime,
       endTime: input.endTime,
+      shiftStartTime: input.shiftStartTime,
+      shiftEndTime: input.shiftEndTime,
     });
 
     return NextResponse.json({ success: true });

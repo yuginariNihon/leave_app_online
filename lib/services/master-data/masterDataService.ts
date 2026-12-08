@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/core/prisma";
 import { ConflictError, NotFoundError } from "@/lib/core/errors";
+import { timeFromDb, timeToDb } from "@/lib/core/utils";
 import { DEFAULT_LEAVE_CASE_NAME } from "@/lib/services/leave/queries";
 
 // ────────────────────────────────────
@@ -1015,5 +1016,159 @@ export async function updateHoliday(
 export async function deleteHoliday(id: string): Promise<void> {
   await prisma.holiday.delete({
     where: { holiday_id: id },
+  });
+}
+
+// ────────────────────────────────────
+// Shift CRUD
+// ────────────────────────────────────
+
+export type ShiftListItem = {
+  shiftId: string;
+  shiftCode: string;
+  shiftName: string;
+  /** HH:mm */
+  startTime: string;
+  /** HH:mm */
+  endTime: string;
+  isActive: boolean;
+};
+
+type ShiftRow = {
+  shift_id: string;
+  shift_code: string;
+  shift_name: string;
+  start_time: Date;
+  end_time: Date;
+  is_active: boolean;
+};
+
+function mapShift(shift: ShiftRow): ShiftListItem {
+  return {
+    shiftId: shift.shift_id,
+    shiftCode: shift.shift_code,
+    shiftName: shift.shift_name,
+    startTime: timeFromDb(shift.start_time) ?? "00:00",
+    endTime: timeFromDb(shift.end_time) ?? "00:00",
+    isActive: shift.is_active,
+  };
+}
+
+export async function getShifts(): Promise<ShiftListItem[]> {
+  const shifts = await prisma.shift.findMany({
+    orderBy: { shift_code: "asc" },
+  });
+  return shifts.map(mapShift);
+}
+
+/** กะที่เปิดใช้งาน — ใช้เติมตัวเลือกในฟอร์มลา */
+export async function getActiveShifts(): Promise<ShiftListItem[]> {
+  const shifts = await prisma.shift.findMany({
+    where: { is_active: true },
+    orderBy: { shift_code: "asc" },
+  });
+  return shifts.map(mapShift);
+}
+
+export async function getShiftById(id: string): Promise<ShiftListItem | null> {
+  const shift = await prisma.shift.findUnique({
+    where: { shift_id: id },
+  });
+  return shift ? mapShift(shift) : null;
+}
+
+async function assertShiftNameAvailable(shiftName: string, excludeId?: string) {
+  const existing = await prisma.shift.findFirst({
+    where: {
+      shift_name: shiftName,
+      ...(excludeId ? { shift_id: { not: excludeId } } : {}),
+    },
+    select: { shift_id: true },
+  });
+  if (existing) {
+    throw new ConflictError("ชื่อกะนี้มีอยู่ในระบบแล้ว");
+  }
+}
+
+export async function createShift(data: {
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+}): Promise<ShiftListItem> {
+  await assertShiftNameAvailable(data.shiftName);
+
+  // auto-generate code as running number (SHIFT001, SHIFT002, …)
+  const lastCode = await prisma.shift.findFirst({
+    orderBy: { shift_code: "desc" },
+    select: { shift_code: true },
+  });
+  let nextNum = 1;
+  if (lastCode) {
+    const match = lastCode.shift_code.match(/(\d+)$/);
+    if (match) nextNum = parseInt(match[1], 10) + 1;
+  }
+  const shiftCode = `SHIFT${String(nextNum).padStart(3, "0")}`;
+
+  const shift = await prisma.shift.create({
+    data: {
+      shift_code: shiftCode,
+      shift_name: data.shiftName,
+      start_time: timeToDb(data.startTime),
+      end_time: timeToDb(data.endTime),
+    },
+  });
+
+  return mapShift(shift);
+}
+
+export async function updateShift(
+  id: string,
+  data: {
+    shiftName: string;
+    startTime: string;
+    endTime: string;
+  },
+): Promise<ShiftListItem> {
+  const existing = await prisma.shift.findUnique({
+    where: { shift_id: id },
+    select: { shift_id: true },
+  });
+  if (!existing) {
+    throw new NotFoundError("ไม่พบกะที่ต้องการแก้ไข");
+  }
+
+  await assertShiftNameAvailable(data.shiftName, id);
+
+  const shift = await prisma.shift.update({
+    where: { shift_id: id },
+    data: {
+      shift_name: data.shiftName,
+      start_time: timeToDb(data.startTime),
+      end_time: timeToDb(data.endTime),
+      updated_at: new Date(),
+    },
+  });
+
+  return mapShift(shift);
+}
+
+export async function toggleShiftActive(
+  id: string,
+  isActive: boolean,
+): Promise<void> {
+  const existing = await prisma.shift.findUnique({
+    where: { shift_id: id },
+    select: { shift_id: true },
+  });
+  if (!existing) {
+    throw new NotFoundError("ไม่พบกะ");
+  }
+
+  await prisma.shift.update({
+    where: { shift_id: id },
+    data: {
+      is_active: isActive,
+      updated_at: new Date(),
+    },
   });
 }

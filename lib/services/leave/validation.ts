@@ -141,6 +141,21 @@ function halfDayWindow(period: string): [number, number] {
   return [parseTimeMinutes(MORNING_START), parseTimeMinutes(MORNING_END)];
 }
 
+/**
+ * หน้าต่างครึ่งวันของใบลา: ใช้เวลาจริงที่บันทึกไว้ (start_time/end_time จากกะ)
+ * ถ้าใบลาเก่าไม่มีเวลา → fallback หน้าต่างมาตรฐาน 08:00–12:00 / 13:00–17:00
+ */
+function resolveHalfDayWindow(
+  period: string,
+  startTime: string | null,
+  endTime: string | null,
+): [number, number] {
+  const s = startTime ? parseTimeMinutes(startTime) : Number.NaN;
+  const e = endTime ? parseTimeMinutes(endTime) : Number.NaN;
+  if (Number.isFinite(s) && Number.isFinite(e) && e > s) return [s, e];
+  return halfDayWindow(period);
+}
+
 function dateBetween(date: string, start: string, end: string): boolean {
   return date >= start && date <= end;
 }
@@ -193,7 +208,7 @@ export function periodsConflict(a: LeaveConflictInput, b: LeaveConflictTarget): 
     }
     // a is day-based vs b hourly: conflict on any shared date
     if (aPeriod === "full_day") return dateBetween(bStartDate, aStartDate, aEndDate);
-    const [ws, we] = halfDayWindow(aPeriod);
+    const [ws, we] = resolveHalfDayWindow(aPeriod, a.startTime ?? null, a.endTime ?? null);
     return dateBetween(bStartDate, aStartDate, aEndDate) && bStart < we && ws < bEnd;
   }
 
@@ -207,6 +222,6 @@ export function periodsConflict(a: LeaveConflictInput, b: LeaveConflictTarget): 
   const aStart = parseTimeMinutes(a.startTime ?? "");
   const aEnd = parseTimeMinutes(a.endTime ?? "");
   if (b.leave_period === "full_day") return dateBetween(aStartDate, bStartDate, bEndDate);
-  const [ws, we] = halfDayWindow(b.leave_period);
+  const [ws, we] = resolveHalfDayWindow(b.leave_period, bStartTime, bEndTime);
   return dateBetween(aStartDate, bStartDate, bEndDate) && aStart < we && ws < aEnd;
 }

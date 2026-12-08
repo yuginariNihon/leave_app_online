@@ -103,7 +103,11 @@ function renderSummary(leave: LeaveWithRelations): {
   );
 
   const periodText =
-    leave.leave_mode === "hour" && leave.start_time && leave.end_time
+    (leave.leave_mode === "hour" ||
+      leave.leave_period === "morning" ||
+      leave.leave_period === "afternoon") &&
+    leave.start_time &&
+    leave.end_time
       ? `${timeFromDb(leave.start_time)} – ${timeFromDb(leave.end_time)} น. (${leave.hours ?? "-"} ชม.)`
       : LEAVE_PERIOD_LABELS[leave.leave_period] ?? String(leave.leave_period);
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ValidationError } from "@/lib/core/errors";
 import { csvRow } from "@/lib/core/csv";
+import { logger } from "@/lib/core/logger";
 
 type ParseSchema<T> = {
   safeParse: (
@@ -85,10 +86,11 @@ export function csvStreamResponse({
           controller.enqueue(encoder.encode(csvRow(row) + "\n"));
         }
       } catch (err) {
-        controller.enqueue(encoder.encode(`\nError: ${(err as Error).message}\n`));
-      } finally {
-        controller.close();
+        logger.error("csv-export", "Failed while streaming CSV rows", err);
+        controller.error(new Error("CSV export failed"));
+        return;
       }
+      controller.close();
     },
   });
 

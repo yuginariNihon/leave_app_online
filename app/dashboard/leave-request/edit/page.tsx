@@ -22,6 +22,7 @@ import { leaveFormSchema, LeaveFormValues } from "@/lib/schemas";
 import { LeaveForm } from "@/components/leave-request/LeaveForm";
 import { currentSubmitTime, dateOnly } from "@/lib/core/utils";
 import { useLeaveOptions } from "@/hooks/useLeaveOptions";
+import { useShiftOptions } from "@/hooks/useShiftOptions";
 import { WarningBanner } from "@/components/ui/warning-banner";
 import { AppBreadcrumb } from "@/components/layout/AppBreadcrumb";
 import { ResultErrorOverlay } from "@/components/leave-request/ResultErrorOverlay";
@@ -45,6 +46,7 @@ export default function EditLeavePage() {
   const [holidayError, setHolidayError] = useState("");
 
   const { leaveTypeOptions, leaveCaseOptions, optionsLoading, optionsError } = useLeaveOptions();
+  const { shiftOptions, shiftsLoading } = useShiftOptions();
 
   // React Hook Form
   const form = useForm<LeaveFormValues>({
@@ -101,6 +103,8 @@ export default function EditLeavePage() {
             leaveMode: (detail.leaveMode ?? "day") as "day" | "hour",
             startTime: detail.startTime ?? undefined,
             endTime: detail.endTime ?? undefined,
+            shiftStartTime: detail.shiftStartTime ?? undefined,
+            shiftEndTime: detail.shiftEndTime ?? undefined,
           });
         }
       } catch (err) {
@@ -195,6 +199,8 @@ export default function EditLeavePage() {
           leaveMode: values.leaveMode,
           startTime: values.startTime,
           endTime: values.endTime,
+          shiftStartTime: values.shiftStartTime,
+          shiftEndTime: values.shiftEndTime,
         }),
       });
 
@@ -312,6 +318,8 @@ export default function EditLeavePage() {
               leaveTypeOptions={leaveTypeOptions}
               leaveCaseOptions={leaveCaseOptions}
               optionsLoading={optionsLoading}
+              shiftOptions={shiftOptions}
+              shiftsLoading={shiftsLoading}
               dayCount={effectiveDays}
               onSubmit={handleSubmit}
               createdAt={createdAt}

@@ -83,6 +83,8 @@ const baseRow: LeaveReportExportRow = {
   leavePeriod: "full_day",
   startTime: null,
   endTime: null,
+  shiftStartTime: null,
+  shiftEndTime: null,
   hours: null,
   requestedAt: "2026-12-01T03:04:05.000Z",
 };
@@ -313,22 +315,70 @@ describe("buildLeaveReportTemplateCells — รายชั่วโมง", () 
     expect(row.QtyMins).toBe("20");
   });
 
-  it("โหมดรายวัน → QtyHrs/QtyMins = 0 และ InTime/OutTime ใช้เวลามาตรฐาน", () => {
+  it("โหมดรายวัน (เต็มวัน) → QtyHrs/QtyMins = 0 และ InTime/OutTime = 0", () => {
     const row = cells({ leaveMode: "day", hours: null, startTime: null, endTime: null });
 
-    expect(row.InTime).toBe("08:00");
-    expect(row.OutTime).toBe("17:00");
+    expect(row.InTime).toBe("0");
+    expect(row.OutTime).toBe("0");
     expect(row.QtyHrs).toBe("0");
     expect(row.QtyMins).toBe("0");
     expect(row.QtyDay).toBe("2.00");
     expect(row.Half).toBe("0");
   });
 
-  it("โหมดรายวันที่มีเวลาในใบลา → ใช้เวลาจริง (hh:mm)", () => {
+  it("โหมดรายวัน (เต็มวัน) ที่มีเวลาในใบลา → ยังส่ง InTime/OutTime = 0", () => {
     const row = cells({ leaveMode: "day", hours: null, startTime: "09:05", endTime: "16:45" });
 
-    expect(row.InTime).toBe("09:05");
-    expect(row.OutTime).toBe("16:45");
+    expect(row.InTime).toBe("0");
+    expect(row.OutTime).toBe("0");
+  });
+
+  it("ครึ่งวัน → InTime/OutTime ใช้เวลาเข้ากะ/เลิกกะเต็มจาก snapshot", () => {
+    const row = cells({
+      leaveMode: "day",
+      leavePeriod: "morning",
+      hours: "4.00",
+      totalDays: "0.50",
+      startTime: "08:00",
+      endTime: "12:00",
+      shiftStartTime: "08:00",
+      shiftEndTime: "17:00",
+    });
+
+    expect(row.InTime).toBe("08:00");
+    expect(row.OutTime).toBe("17:00");
+    expect(row.Half).toBe("1");
+    expect(row.QtyDay).toBe("0");
+  });
+
+  it("ครึ่งวันเก่าที่ไม่มี snapshot เวลากะ → ใช้เวลาของใบลา", () => {
+    const row = cells({
+      leaveMode: "day",
+      leavePeriod: "afternoon",
+      hours: "4.00",
+      totalDays: "0.50",
+      startTime: "13:00",
+      endTime: "17:00",
+      shiftStartTime: null,
+      shiftEndTime: null,
+    });
+
+    expect(row.InTime).toBe("13:00");
+    expect(row.OutTime).toBe("17:00");
+  });
+
+  it("ครึ่งวันเก่าที่ไม่มีเวลาเลย → ใช้เวลามาตรฐาน 08:00/17:00", () => {
+    const row = cells({
+      leaveMode: "day",
+      leavePeriod: "afternoon",
+      hours: null,
+      totalDays: "0.50",
+      startTime: null,
+      endTime: null,
+    });
+
+    expect(row.InTime).toBe("08:00");
+    expect(row.OutTime).toBe("17:00");
   });
 
   it("ตัดวินาทีออก — เวลาในไฟล์เป็น hh:mm เท่านั้น", () => {

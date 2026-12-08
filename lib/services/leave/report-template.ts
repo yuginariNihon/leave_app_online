@@ -14,7 +14,7 @@
  * | FromDateLeave / ToDateLeave       | `start_date` / `end_date` (fallback = start_date)             |
  * | Half / HalfType                   | Half = `leave_period` หรือลา < 8 ชม. → 1/0 · HalfType = ว่าง   |
  * | Type                              | ไม่ต้องใส่ข้อมูล → ว่าง                                  |
- * | InTime / OutTime                  | `start_time` / `end_time` → `hh:mm` · ไม่มีค่า = 08:00 / 17:00 |
+ * | InTime / OutTime                  | ลาเต็มวัน = 0 · ครึ่งวัน/รายชั่วโมง = `shift_start_time` / `shift_end_time` (fallback `start_time` / `end_time`, แล้ว 08:00 / 17:00) |
  * | QtyDay                            | 0 เมื่อลาครึ่งวัน/รายชั่วโมง · `total_days` เมื่อลาเต็มวัน   |
  * | QtyHrs / QtyMins                  | แยกจาก `hours` (เช่น 2.50 → 2 ชม. 30 นาที)                    |
  * | QtyOverDay/Hrs/Mins               | ไม่มีแนวคิด OT ในระบบ → 0                                     |
@@ -126,6 +126,9 @@ export type LeaveReportExportRow = {
   leavePeriod: string;
   startTime: string | null;
   endTime: string | null;
+  /** เวลาเข้ากะ/เลิกกะที่เลือกตอนยื่นใบลา (snapshot) — ใช้กับ export ครึ่งวัน/รายชั่วโมง */
+  shiftStartTime: string | null;
+  shiftEndTime: string | null;
   hours: string | null;
   requestedAt: string;
 };
@@ -243,7 +246,8 @@ function leaveHours(hours: string | null): number {
  * ค่าคงที่: UserId/LeaveRequestUser/LeaveRecheckUser = ADMIN · COMID = NFT
  * · LeaveRequestStatus = submit · LeaveRecheckStatus = Submit
  *
- * เวลา (`InTime`/`OutTime`) ส่งออกเป็น `hh:mm` เท่านั้น — ถ้าใบลาไม่มีเวลา
+ * เวลา (`InTime`/`OutTime`) — ลาเต็มวันส่งออกเป็น `0`; ลาครึ่งวัน/รายชั่วโมง
+ * ส่งออกเป็น `hh:mm` จากเวลาเข้า-ออกของใบลา (มาจากกะที่เลือก) ถ้าใบลาไม่มีเวลา
  * จะใช้ 08:00 / 17:00 ตามเวลาทำงานมาตรฐาน (รูปแบบนี้ใช้เฉพาะไฟล์ export)
  *
  * ลาเป็นชั่วโมงที่ไม่ครบ 8 ชั่วโมงทำงาน → นับเป็น **ครึ่งวัน** (`Half = 1`,
@@ -274,9 +278,18 @@ export function buildLeaveReportTemplateCells(
     row.leaveNo || `LV-${row.leaveId.slice(0, 8).toUpperCase()}`;
   const documentDate = formatReportDate(row.requestedAt);
 
-  // เวลาในไฟล์ต้องเป็น hh:mm เท่านั้น — ถ้าใบลาไม่มีเวลา ใช้เวลาทำงานมาตรฐาน
-  const inTime = formatReportTime(row.startTime) || DEFAULT_IN_TIME;
-  const outTime = formatReportTime(row.endTime) || DEFAULT_OUT_TIME;
+  // ลาเต็มวัน → InTime/OutTime = 0
+  // ครึ่งวัน/รายชั่วโมง → ใช้เวลาเข้ากะ/เลิกกะที่เลือกไว้ (snapshot);
+  // ถ้าไม่มี (ใบลาเก่า) ใช้เวลาเข้า-ออกของใบลา แล้วจึง fallback เวลาทำงานมาตรฐาน
+  const isFullDay = !isHour && !half;
+  const shiftIn = formatReportTime(row.shiftStartTime);
+  const shiftOut = formatReportTime(row.shiftEndTime);
+  const inTime = isFullDay
+    ? "0"
+    : shiftIn || formatReportTime(row.startTime) || DEFAULT_IN_TIME;
+  const outTime = isFullDay
+    ? "0"
+    : shiftOut || formatReportTime(row.endTime) || DEFAULT_OUT_TIME;
 
   // ลาครึ่งวัน (รวมถึงลา < 8 ชม.) → QtyDay = 0 (จำนวนชั่วโมงยังอยู่ที่ QtyHrs/QtyMins)
   const qtyDay = half ? "0" : isHour ? "0" : row.totalDays ?? "0";

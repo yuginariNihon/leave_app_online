@@ -10,7 +10,7 @@ import { logoutAction } from "@/app/login/actions";
 import {
   GitBranch, LayoutDashboard, ShieldCheck, History, Users, UserPlus, Upload,
   BarChart3, Building2, Briefcase, Tags, Menu, ChevronDown, ChevronRight, Plus, UserCog,
-  ClipboardList, X, CaseSensitive, Shield, CalendarDays, FileText, LogOut, Lock,
+  ClipboardList, X, CaseSensitive, Shield, CalendarDays, FileText, LogOut, Lock, Clock,
 } from "lucide-react";
 import {
   Sidebar as SidebarRoot,
@@ -167,6 +167,7 @@ export function SidebarMenu() {
       pathname.startsWith("/dashboard/admin/page-permissions"),
     sections: pathname.startsWith("/dashboard/hr/sections"),
     holidays: pathname.startsWith("/dashboard/hr/holidays"),
+    shifts: pathname.startsWith("/dashboard/hr/shifts"),
     userManagement: pathname.startsWith("/dashboard/hr/user-management"),
     leaveReport: pathname.startsWith("/dashboard/hr/leave-report"),
     leaveCalendar: pathname.startsWith("/dashboard/leave-calendar"),
@@ -534,6 +535,19 @@ export function SidebarMenu() {
                   <div className={cn("flex items-center", showLabels ? "gap-3" : "justify-center")}>
                     <CalendarDays {...navIcon(activePaths.holidays, "violet")} />
                     {showLabels && <span>จัดการวันหยุด</span>}
+                  </div>
+                </NavItem>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <NavItem
+                  active={activePaths.shifts}
+                  className={showLabels ? "" : "!w-10 !h-10 !p-0 !justify-center !mx-auto"}
+                  onClick={() => handleNav("/dashboard/hr/shifts")}
+                  tooltip={showLabels ? undefined : "จัดการกะ"}
+                >
+                  <div className={cn("flex items-center", showLabels ? "gap-3" : "justify-center")}>
+                    <Clock {...navIcon(activePaths.shifts, "violet")} />
+                    {showLabels && <span>จัดการกะ</span>}
                   </div>
                 </NavItem>
               </SidebarMenuItem>

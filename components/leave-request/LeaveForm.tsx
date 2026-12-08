@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { UseFormReturn, Controller, useWatch } from "react-hook-form";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,7 +17,24 @@ import { LeaveFormValues } from "@/lib/schemas";
 import type {
   LeaveCaseSelectOption,
   LeaveSelectOption,
+  ShiftOption,
 } from "@/lib/schemas";
+import {
+  getHalfDayWindow,
+  type HalfDayPeriod,
+} from "@/lib/core/shift-time";
+
+/** รูปแบบการลาที่แสดงในฟอร์ม — รวม leaveMode + leavePeriod เป็นตัวเลือกเดียว */
+type LeavePattern = "full_day" | "morning" | "afternoon" | "hour";
+
+const LEAVE_PATTERN_OPTIONS: Array<{ value: LeavePattern; label: string }> = [
+  { value: "full_day", label: "เต็มวัน" },
+  { value: "morning", label: "ครึ่งวันเช้า" },
+  { value: "afternoon", label: "ครึ่งวันบ่าย" },
+  { value: "hour", label: "รายชั่วโมง" },
+];
+
+const FALLBACK_SHIFT = { startTime: "08:00", endTime: "17:00" };
 
 interface LeaveFormProps {
   form: UseFormReturn<LeaveFormValues>;
@@ -28,6 +45,9 @@ interface LeaveFormProps {
   unassignedLeaveTypeIds?: string[];
   isQuotaExceeded?: boolean;
   optionsLoading?: boolean;
+  /** กะที่เปิดใช้งาน — เลือกเพื่อเติมเวลาเริ่มต้น/สิ้นสุด (ไม่บันทึกกับใบลา) */
+  shiftOptions?: ShiftOption[];
+  shiftsLoading?: boolean;
   dayCount: number;
   onSubmit: (values: LeaveFormValues) => void;
   createdAt?: string;
@@ -38,26 +58,89 @@ interface LeaveFormProps {
 // to keep the DatePicker "min" boundary pure during render.
 const TODAY_STR = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
-export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {},unassignedLeaveTypeIds = [],isQuotaExceeded = false,optionsLoading = false,dayCount,onSubmit,createdAt,holidays = [],}: LeaveFormProps) {
+export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {},unassignedLeaveTypeIds = [],isQuotaExceeded = false,optionsLoading = false,shiftOptions = [],shiftsLoading = false,dayCount,onSubmit,createdAt,holidays = [],}: LeaveFormProps) {
   const {register,control,handleSubmit,setValue,clearErrors,formState: { errors },} = form;
+
+  const [selectedShiftId, setSelectedShiftId] = useState("");
 
   const leaveTypeId = useWatch({ control, name: "leaveTypeId" });
   const leaveCaseId = useWatch({ control, name: "leaveCaseId" });
   const startDate = useWatch({ control, name: "startDate" });
   const endDate = useWatch({ control, name: "endDate" });
   const leaveMode = useWatch({ control, name: "leaveMode" });
+  const leavePeriod = useWatch({ control, name: "leavePeriod" });
   const startTime = useWatch({ control, name: "startTime" });
   const endTime = useWatch({ control, name: "endTime" });
 
   const isHour = leaveMode === "hour";
+  const isHalfDay =
+    !isHour && (leavePeriod === "morning" || leavePeriod === "afternoon");
+  // ตัวเลือกเดียวที่ใช้ใน UI (แปลงกลับเป็น leaveMode + leavePeriod ตอนเลือก)
+  const leavePattern: LeavePattern = isHour
+    ? "hour"
+    : leavePeriod === "morning" || leavePeriod === "afternoon"
+      ? leavePeriod
+      : "full_day";
 
   const computedHours = useMemo(() => {
-    if (!isHour || !startTime || !endTime) return 0;
+    if ((!isHour && !isHalfDay) || !startTime || !endTime) return 0;
     const [sh, sm] = startTime.split(":").map(Number);
     const [eh, em] = endTime.split(":").map(Number);
     if (!Number.isFinite(sh) || !Number.isFinite(sm) || !Number.isFinite(eh) || !Number.isFinite(em)) return 0;
     return (eh * 60 + em - (sh * 60 + sm)) / 60;
-  }, [isHour, startTime, endTime]);
+  }, [isHour, isHalfDay, startTime, endTime]);
+
+  /** เติมเวลาเริ่ม/สิ้นสุดของครึ่งวันจากกะที่เลือก */
+  const applyShiftWindow = (start: string, end: string, period: HalfDayPeriod) => {
+    const window = getHalfDayWindow(start, end, period);
+    if (!window) return;
+    setValue("startTime", window.startTime, { shouldValidate: true });
+    setValue("endTime", window.endTime, { shouldValidate: true });
+    // snapshot เวลากะไว้กับใบลา (ใช้กับ export เท่านั้น)
+    setValue("shiftStartTime", start, { shouldValidate: true });
+    setValue("shiftEndTime", end, { shouldValidate: true });
+    clearErrors(["startTime", "endTime"]);
+  };
+
+  /** กะที่ใช้คำนวณครึ่งวัน: กะที่เลือกไว้ หรือกะแรก ถ้าไม่มีเลยใช้ 08:00–17:00 */
+  const resolveShift = (id: string) =>
+    shiftOptions.find((option) => option.id === id) ??
+    shiftOptions[0] ??
+    FALLBACK_SHIFT;
+
+  const handlePatternChange = (pattern: LeavePattern) => {
+    if (pattern === "hour") {
+      setValue("leaveMode", "hour", { shouldValidate: true });
+      setValue("leavePeriod", "full_day", { shouldValidate: true });
+      return;
+    }
+
+    setValue("leaveMode", "day", { shouldValidate: true });
+    setValue("leavePeriod", pattern, { shouldValidate: true });
+
+    if (pattern === "full_day") {
+      setValue("startTime", undefined, { shouldValidate: true });
+      setValue("endTime", undefined, { shouldValidate: true });
+      setValue("shiftStartTime", undefined, { shouldValidate: true });
+      setValue("shiftEndTime", undefined, { shouldValidate: true });
+      clearErrors(["startTime", "endTime"]);
+      return;
+    }
+
+    const shift = resolveShift(selectedShiftId);
+    // ให้ dropdown แสดงกะที่ใช้จริง (กะที่เลือกไว้ หรือกะแรก)
+    if (!shiftOptions.some((option) => option.id === selectedShiftId)) {
+      setSelectedShiftId(shiftOptions[0]?.id ?? "");
+    }
+    applyShiftWindow(shift.startTime, shift.endTime, pattern);
+  };
+
+  const handleShiftSelect = (shift: ShiftOption) => {
+    setSelectedShiftId(shift.id);
+    if (leavePeriod === "morning" || leavePeriod === "afternoon") {
+      applyShiftWindow(shift.startTime, shift.endTime, leavePeriod);
+    }
+  };
 
   const filteredLeaveCases = useMemo(
     () =>
@@ -191,44 +274,136 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
 
       </div>
 
-      {/* รูปแบบการลา */}
+      {/* รูปแบบการลา — เลือกก่อน แล้วจึงแสดงกะ/ช่วงเวลาให้สอดคล้อง */}
       <div className="space-y-3">
         <Label className="text-base font-semibold text-slate-700">
           รูปแบบการลา<span className="text-red-500 ml-1">*</span>
         </Label>
-        <Controller
-          control={control}
-          name="leaveMode"
-          render={({ field }) => (
-            <div className="flex flex-wrap gap-6">
-              {[
-                { value: "day", label: "ลาทั้งวัน" },
-                { value: "hour", label: "ลารายชั่วโมง" },
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg border cursor-pointer transition-all ${
-                    (field.value || "day") === option.value
-                      ? "border-[#100d41] bg-[#100d41]/5 text-[#100d41] font-semibold"
-                      : "border-gray-200 bg-white text-slate-600 hover:border-gray-300"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    value={option.value}
-                    checked={(field.value || "day") === option.value}
-                    onChange={() => field.onChange(option.value)}
-                    className="sr-only"
-                  />
-                  <span className="text-sm">{option.label}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        />
+        <div className="flex flex-wrap gap-6">
+          {LEAVE_PATTERN_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg border cursor-pointer transition-all ${
+                leavePattern === option.value
+                  ? "border-[#100d41] bg-[#100d41]/5 text-[#100d41] font-semibold"
+                  : "border-gray-200 bg-white text-slate-600 hover:border-gray-300"
+              }`}
+            >
+              <input
+                type="radio"
+                name="leave-pattern"
+                value={option.value}
+                checked={leavePattern === option.value}
+                onChange={() => handlePatternChange(option.value)}
+                className="sr-only"
+              />
+              <span className="text-sm">{option.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
-      {isHour ? (
+      {/* ครึ่งวัน — เลือกกะจาก dropdown แล้วระบบเติมช่วงเวลาให้อัตโนมัติ */}
+      {isHalfDay && (
+        <div className="space-y-3">
+          <Label className="text-base font-semibold text-slate-700">
+            เลือกกะ (สำหรับลาครึ่งวัน)<span className="text-red-500 ml-1">*</span>
+          </Label>
+          {shiftsLoading ? (
+            <p className="text-sm text-slate-500">กำลังโหลดกะ...</p>
+          ) : shiftOptions.length === 0 ? (
+            <p className="text-sm text-amber-600">
+              ยังไม่มีข้อมูลกะ — ระบบใช้เวลาเริ่มต้น/สิ้นสุดมาตรฐาน (08:00–17:00)
+            </p>
+          ) : (
+            <Select
+              value={selectedShiftId}
+              onValueChange={(value) => {
+                const shift = shiftOptions.find((option) => option.id === value);
+                if (shift) handleShiftSelect(shift);
+              }}
+            >
+              <SelectTrigger className="w-full !h-11 bg-white border-gray-200 focus:ring-[#100d41]">
+                <SelectValue placeholder="เลือกกะ" />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" sideOffset={4}>
+                {shiftOptions.map((shift) => {
+                  const window = getHalfDayWindow(
+                    shift.startTime,
+                    shift.endTime,
+                    leavePeriod as HalfDayPeriod,
+                  );
+                  return (
+                    <SelectItem key={shift.id} value={shift.id}>
+                      {shift.startTime}–{shift.endTime}
+                      {window ? ` · ${window.startTime}–${window.endTime}` : ""}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          )}
+          {startTime && endTime && (
+            <p className="text-sm text-slate-700">
+              ช่วงเวลาที่ลา:{" "}
+              <span className="font-semibold text-[#100d41]">
+                {startTime}–{endTime} น.
+              </span>{" "}
+              ({computedHours.toFixed(2)} ชม.)
+            </p>
+          )}
+          <p className="text-xs text-slate-500">
+            ครึ่งวัน = 4 ชั่วโมง (เช้า = 4 ชม.แรกของกะ, บ่าย = 4 ชม.สุดท้าย) — ระบบไม่บันทึกกะไว้กับใบลา
+          </p>
+        </div>
+      )}
+
+      {/* กะ — ช่วยเติมเวลาเริ่มต้น/สิ้นสุดสำหรับลารายชั่วโมง */}
+      {isHour && (shiftsLoading || shiftOptions.length > 0) && (
+        <div className="space-y-3">
+          <Label className="text-base font-semibold text-slate-700">
+            กะ (ช่วยกรอกเวลา)
+          </Label>
+          <Select
+            value={selectedShiftId}
+            onValueChange={(value) => {
+              setSelectedShiftId(value);
+              const shift = shiftOptions.find((option) => option.id === value);
+              if (!shift) return;
+              setValue("startTime", shift.startTime, { shouldValidate: true });
+              setValue("endTime", shift.endTime, { shouldValidate: true });
+              setValue("shiftStartTime", shift.startTime, { shouldValidate: true });
+              setValue("shiftEndTime", shift.endTime, { shouldValidate: true });
+              clearErrors(["startTime", "endTime"]);
+            }}
+            disabled={shiftsLoading || shiftOptions.length === 0}
+          >
+            <SelectTrigger className="w-full !h-11 bg-white border-gray-200 focus:ring-[#100d41]">
+              <SelectValue
+                placeholder={
+                  shiftsLoading
+                    ? "กำลังโหลดกะ..."
+                    : shiftOptions.length === 0
+                      ? "ยังไม่มีข้อมูลกะ"
+                      : "เลือกกะเพื่อเติมเวลา"
+                }
+              />
+            </SelectTrigger>
+            <SelectContent position="popper" align="start" sideOffset={4}>
+              {shiftOptions.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-slate-500">
+            เลือกกะเพื่อเติมเวลาเริ่มต้น/สิ้นสุดอัตโนมัติ (ใช้เมื่อเลือกลารายชั่วโมง) — ระบบจะไม่บันทึกกะไว้กับใบลา
+          </p>
+        </div>
+      )}
+
+      {(isHour || isHalfDay) ? (
         <div className="space-y-3">
           <Label htmlFor="start-date" className="text-base font-semibold text-slate-700">
             วันที่ลา<span className="text-red-500 ml-1">*</span>
@@ -300,7 +475,7 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
       </div>
       )}
 
-      {isHour && (
+      {(isHour || isHalfDay) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="space-y-3">
             <Label htmlFor="start-time" className="text-base font-semibold text-slate-700">
@@ -310,7 +485,12 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
               type="time"
               id="start-time"
               step={60}
-              className="w-full h-11 px-3 rounded-lg border border-gray-200 bg-white text-sm"
+              disabled={isHalfDay}
+              className={`w-full h-11 px-3 rounded-lg border border-gray-200 text-sm ${
+                isHalfDay
+                  ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                  : "bg-white"
+              }`}
               {...register("startTime", {
                 onChange: () => clearErrors("endTime"),
               })}
@@ -327,7 +507,12 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
               type="time"
               id="end-time"
               step={60}
-              className="w-full h-11 px-3 rounded-lg border border-gray-200 bg-white text-sm"
+              disabled={isHalfDay}
+              className={`w-full h-11 px-3 rounded-lg border border-gray-200 text-sm ${
+                isHalfDay
+                  ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                  : "bg-white"
+              }`}
               {...register("endTime", {
                 onChange: () => clearErrors("endTime"),
               })}
@@ -336,7 +521,9 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
               <p className="text-sm text-red-500">{errors.endTime.message}</p>
             )}
             <p className="text-xs text-slate-500">
-              ระบุเวลาเริ่มต้นและเวลาสิ้นสุดตามที่ต้องการได้เลย (เช่น 09:00–11:30 หรือ 20:00–22:00)
+              {isHalfDay
+                ? "ระบบเติมเวลาจากกะให้อัตโนมัติ — ไม่สามารถแก้ไขเวลาได้"
+                : "ระบุเวลาเริ่มต้นและเวลาสิ้นสุดตามที่ต้องการได้เลย (เช่น 09:00–11:30 หรือ 20:00–22:00)"}
             </p>
           </div>
         </div>
@@ -349,6 +536,15 @@ export function LeaveForm({form,leaveTypeOptions,leaveCaseOptions,leaveQuota = {
             จำนวนชั่วโมงลา : <span className="font-bold text-2xl ml-1">{computedHours.toFixed(2)}</span> ชม.
             <span className="ml-2 text-base font-normal text-slate-500">
               (คิดเป็น {Number(dayCount).toFixed(2)} วัน)
+            </span>
+          </span>
+        </div>
+      ) : isHalfDay ? (
+        <div className="rounded-lg inline-block border border-slate-100">
+          <span className="text-[#100d41] font-medium text-lg">
+            จำนวนวันลา : <span className="font-bold text-2xl ml-1">{Number(dayCount).toFixed(2)}</span> วัน
+            <span className="ml-2 text-base font-normal text-slate-500">
+              ({computedHours.toFixed(2)} ชม.)
             </span>
           </span>
         </div>

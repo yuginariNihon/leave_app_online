@@ -1,4 +1,5 @@
 import z from "zod";
+import { timeString } from "./common";
 
 // ────────────────────────────────────
 // Department Schemas
@@ -127,3 +128,55 @@ export const updateSectionSchema = z.object({
 });
 
 export type UpdateSectionValues = z.infer<typeof updateSectionSchema>;
+
+// ────────────────────────────────────
+// Shift Schemas
+// ────────────────────────────────────
+
+const timeToMinutes = (time: string): number => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+
+const baseShiftSchema = z.object({
+  shiftName: z
+    .string()
+    .min(1, "กรุณากรอกชื่อกะ")
+    .max(100, "ชื่อกะต้องไม่เกิน 100 ตัวอักษร"),
+  startTime: timeString,
+  endTime: timeString,
+});
+
+/** เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น — ยังไม่รองรับกะข้ามคืน (end < start) */
+function refineShiftTimeRange<T extends z.ZodObject<z.ZodRawShape>>(schema: T) {
+  return schema.superRefine((data, ctx) => {
+    const { startTime, endTime } = data as {
+      startTime?: string;
+      endTime?: string;
+    };
+    if (!startTime || !endTime) return;
+    if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endTime"],
+        message: "เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น (ยังไม่รองรับกะข้ามคืน)",
+      });
+    }
+  });
+}
+
+export const createShiftSchema = refineShiftTimeRange(baseShiftSchema);
+
+export type CreateShiftValues = z.infer<typeof createShiftSchema>;
+
+export const updateShiftSchema = refineShiftTimeRange(baseShiftSchema);
+
+export type UpdateShiftValues = z.infer<typeof updateShiftSchema>;
+
+/** ตัวเลือกกะที่ส่งให้ฟอร์มลา (client + server ใช้ร่วมกัน) */
+export type ShiftOption = {
+  id: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+};

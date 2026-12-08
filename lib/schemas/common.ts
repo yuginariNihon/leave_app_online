@@ -50,6 +50,53 @@ export function hourWindowRefine<T extends z.ZodObject<z.ZodRawShape>>(schema: T
   });
 }
 
+// Rule สำหรับลาครึ่งวัน (morning/afternoon): ถ้ามีการส่งเวลาเข้ามา ต้องส่งทั้งคู่
+// และเวลาสิ้นสุดต้องหลังเวลาเริ่มต้น
+//
+// อนุญาตให้ไม่ส่งเวลาทั้งคู่ได้ เพื่อให้ใบลาเก่าที่ไม่มีเวลา (start_time = NULL)
+// ยังแก้ไขได้โดยไม่ต้องกรอกเวลาเพิ่ม (ฝั่ง UI จะเติมเวลาให้เมื่อเลือกกะ)
+export function halfDayWindowRefine<T extends z.ZodObject<z.ZodRawShape>>(schema: T) {
+  return schema.superRefine((data, ctx) => {
+    const { leaveMode, leavePeriod, startTime, endTime } = data as {
+      leaveMode?: string;
+      leavePeriod?: string;
+      startTime?: string;
+      endTime?: string;
+    };
+    if ((leaveMode ?? "day") === "hour") return;
+    if (leavePeriod !== "morning" && leavePeriod !== "afternoon") return;
+
+    if (!startTime && !endTime) return; // ใบลาเก่า — ไม่บังคับ
+
+    if (!startTime) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["startTime"],
+        message: "กรุณาระบุเวลาเริ่มต้นของการลาครึ่งวัน",
+      });
+      return;
+    }
+    if (!endTime) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endTime"],
+        message: "กรุณาระบุเวลาสิ้นสุดของการลาครึ่งวัน",
+      });
+      return;
+    }
+
+    const s = timeToMinutes(startTime);
+    const e = timeToMinutes(endTime);
+    if (Number.isNaN(s) || Number.isNaN(e) || e <= s) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endTime"],
+        message: "เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น",
+      });
+    }
+  });
+}
+
 // Rule ทั่วไป: endDate ต้องไม่ก่อน startDate (attach ไปที่ field endDate)
 export function refineDateOrder<T extends z.ZodObject<z.ZodRawShape>>(schema: T) {
   return schema.superRefine((data: z.infer<T>, ctx) => {

@@ -205,6 +205,8 @@ export async function getLeaveReportExportRows(
       leave_period: true,
       start_time: true,
       end_time: true,
+      shift_start_time: true,
+      shift_end_time: true,
       hours: true,
       requested_at: true,
       staff: {
@@ -239,6 +241,8 @@ export async function getLeaveReportExportRows(
     leavePeriod: item.leave_period,
     startTime: item.start_time ? timeFromDb(item.start_time) : null,
     endTime: item.end_time ? timeFromDb(item.end_time) : null,
+    shiftStartTime: item.shift_start_time ? timeFromDb(item.shift_start_time) : null,
+    shiftEndTime: item.shift_end_time ? timeFromDb(item.shift_end_time) : null,
     hours: item.hours?.toString() ?? null,
     requestedAt: item.requested_at.toISOString(),
   }));

@@ -3,6 +3,30 @@
 > ย้ายมาจาก `AGENTS.md` (2026-11-18) เพื่อให้ไฟล์ instruction อ่านง่าย
 > รายการใหม่ให้เพิ่ม **บนสุด** ของรายการ (ใหม่ → เก่า) แล้วอัปเดต `AGENTS.md` แค่บรรทัดสรุป
 
+- **Export รายงาน: InTime/OutTime ของลาเต็มวัน = 0, ครึ่งวัน/รายชั่วโมงใช้เวลาจากกะ (2026-12-08)** — `lib/services/leave/report-template.ts`:
+  - ลาเต็มวัน (`leaveMode = day` และไม่ใช่ครึ่งวัน) → `InTime`/`OutTime` = `"0"` เสมอ (แม้ใบลาจะมีเวลาค้าง)
+  - ลาครึ่งวัน/รายชั่วโมง → ใช้ `start_time`/`end_time` ของใบลา (เวลาที่ได้จากกะที่เลือก) รูปแบบ `hh:mm`; ใบลาเก่าที่ไม่มีเวลาใช้ 08:00/17:00
+  - มีผลทั้ง export CSV และ XLSX (ใช้ builder เดียวกัน) · ปรับเทสต์ `tests/leaveReportTemplate.test.ts` + เพิ่มเคสครึ่งวัน/เต็มวัน (32 เคส)
+  - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **185/185**
+- **ลาครึ่งวัน: เลือกช่วงก่อน → เลือกกะ → ระบบเติมเวลา 4 ชั่วโมง (2026-12-08)** — ขยายฟอร์มลาเป็น 4 ตัวเลือก (เต็มวัน / ครึ่งวันเช้า / ครึ่งวันบ่าย / รายชั่วโมง) โดยครึ่งวันใช้เวลาจากกะ:
+  - กติกา: ครึ่งวัน = **4 ชั่วโมง** — เช้า = 4 ชม.แรกของกะ (08:00–17:00 → 08:00–12:00), บ่าย = 4 ชม.สุดท้าย (13:00–17:00); กะสั้นกว่า 8 ชม. แบ่งครึ่งตามความยาวจริงเพื่อไม่ให้เช้า/บ่ายทับกัน; กะข้ามคืนยังไม่รองรับ (`null`)
+  - `lib/core/shift-time.ts` ใหม่ — `getHalfDayWindow()` / `getWindowHours()` (pure, ใช้ร่วมฟอร์ม + เทสต์)
+  - `lib/schemas/common.ts` — `halfDayWindowRefine`: ครึ่งวันต้องมีทั้งเวลาเริ่ม/สิ้นสุดและ `end > start` **ยกเว้นใบลาเก่าที่ไม่มีเวลาทั้งคู่** (ยังแก้ไขได้); ใช้ครอบทั้ง `leaveFormSchema` และ `createLeaveRequestSchema` ใน `lib/schemas/leave.ts`
+  - `lib/services/leave/mutations.ts` — create/update คำนวณ `hours` จากเวลาครึ่งวันที่ส่งมา, เก็บ `start_time`/`end_time` ลงใบลา (แต่ **ไม่เก็บ shift**), `update` ล้างเวลา/ชั่วโมงเป็น `null` เมื่อเปลี่ยนกลับเป็นเต็มวัน/ไม่มีเวลา; `total_days` ครึ่งวันคงเป็น 0.5
+  - `lib/services/leave/validation.ts` — conflict ใช้เวลาจริงของครึ่งวันที่บันทึกไว้ (`resolveHalfDayWindow`) และ fallback 08:00–12:00 / 13:00–17:00 สำหรับใบลาเก่า
+  - `components/leave-request/LeaveForm.tsx` — ตัวเลือก 4 แบบแปลงเป็น `leaveMode` + `leavePeriod`; โหมดครึ่งวันแสดง **dropdown กะ** (เรียงตามเวลาเข้า, ไม่แสดงชื่อกะ) เลือกกะแล้วเติม `startTime`/`endTime` อัตโนมัติและ **disable ช่องเวลา** (แก้ไขไม่ได้) พร้อมแสดงช่วงเวลาที่ลาและจำนวนชั่วโมง และล็อกวันที่เป็นวันเดียว; คง dropdown กะเดิมสำหรับรายชั่วโมง
+  - `app/dashboard/leave-request/{page,edit}/page.tsx` — `edit` โหลด `useShiftOptions` เพิ่มเพื่อแสดงตารางกะ/prefill ได้, prefill `leavePeriod` รับ morning/afternoon
+  - `lib/services/leave/leaveMailerService.ts` — อีเมลสรุปแสดงช่วงเวลาของครึ่งวันเมื่อมี `start_time`/`end_time`
+  - Test ใหม่ `tests/shiftWindow.test.ts` (12): ครึ่งวันจากกะมาตรฐาน/กะสั้น, กะข้ามคืน, ชั่วโมงของช่วง, conflict กับใบรายชั่วโมง (ใช้เวลาใหม่ + fallback), schema refine
+  - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **183/183** (23 ไฟล์) · `next build` **85/85**
+- **เพิ่ม model `Shift` (กะ) แบบ standalone + หน้า CRUD `/dashboard/hr/shifts` + dropdown กะในฟอร์มลา (2026-12-08)** — กะใช้เฉพาะช่วยกรอกเวลาในฟอร์มลา ไม่มีความสัมพันธ์กับตารางอื่น และไม่บันทึกค่ากะลงใบลา:
+  - `prisma/schema.prisma` — เพิ่ม `Shift` (`shift_code`/`shift_name` unique, `start_time`/`end_time` `@db.Time(6)`, `is_active`) **ไม่มี relation ใด ๆ**; migration `20261208100000_add_shift` + seed "กะปกติ 08:00–17:00" (`SHIFT001`) — apply กับ DB จริงแล้ว
+  - `lib/schemas/master-data.ts` — `createShiftSchema`/`updateShiftSchema` (ใช้ `timeString`, ตรวจ `end > start`, ยังไม่รองรับกะข้ามคืน) + `ShiftOption` type
+  - `lib/services/master-data/masterDataService.ts` — `getShifts`/`getActiveShifts`/`getShiftById`/`createShift` (auto code `SHIFT001…`)/`updateShift`/`toggleShiftActive` (แปลงเวลาด้วย `timeFromDb`/`timeToDb`)
+  - API — `GET/POST /api/hr/shifts`, `GET/PUT/PATCH /api/hr/shifts/[id]` (requireHR) และ `GET /api/shifts` (requireAuth, คืนเฉพาะกะ active ให้ฟอร์มลา)
+  - UI — `app/dashboard/hr/shifts/{page,add,edit}`, `components/hr/shifts/ShiftForm.tsx`, เมนู `manage_shifts` + sidebar "จัดการกะ"
+  - `hooks/useShiftOptions.ts` + `components/leave-request/LeaveForm.tsx` — dropdown "กะ (ช่วยกรอกเวลา)" ในฟอร์มลา เลือกแล้วเติม `startTime`/`endTime` (มีผลเมื่อลารายชั่วโมง; ไม่ส่ง/ไม่เก็บ shift กับใบลา)
+  - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **171/171** · `next build` **85/85**
 - **กรณีการลา: เติม "ไม่มีกรณีการลา" อัตโนมัติเมื่อประเภทการลาไม่มีกรณี (2026-12-04)** — `DataLeave.leave_case_id` เป็น NOT NULL (FK → `LeaveCase`) ทำให้ประเภทการลาที่ไม่มีกรณีเลยยื่นใบลาไม่ได้:
   - `lib/services/leave/queries.ts` — เพิ่ม `DEFAULT_LEAVE_CASE_NAME = "ไม่มีกรณีการลา"` และ `ensureDefaultLeaveCases()` ที่ `upsert` กรณีเริ่มต้นให้เฉพาะประเภทที่ยังไม่มีกรณี active (unique `leave_type_id + case_name` → เรียกซ้ำปลอดภัย)
   - `app/api/leave-options/route.ts` — เรียก `ensureDefaultLeaveCases()` ก่อน `getActiveLeaveOptions()` และซ่อนตัวเลือก "ไม่มีกรณีการลา" เมื่อประเภทนั้นมีกรณีจริงแล้ว

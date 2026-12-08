@@ -37,6 +37,9 @@ export type CreateLeaveRequestInput = {
   leaveMode?: string;
   startTime?: string;
   endTime?: string;
+  /** เวลาเข้ากะ/เลิกกะที่เลือก (snapshot สำหรับ export) */
+  shiftStartTime?: string;
+  shiftEndTime?: string;
 };
 
 /**
@@ -47,12 +50,25 @@ export async function createLeaveRequest(input: CreateLeaveRequestInput) {
   const endDate = toDateOnly(input.endDate);
   const leaveMode = input.leaveMode ?? "day";
   const isHour = leaveMode === "hour";
+  const isHalfDay =
+    !isHour &&
+    (input.leavePeriod === "morning" || input.leavePeriod === "afternoon");
+  // ครึ่งวันใหม่มีเวลาเริ่ม/สิ้นสุดที่คำนวณจากกะ — ใบลาเก่าอาจไม่มีเวลา (แก้ไขได้)
+  const hasHalfDayTimes = isHalfDay && !!input.startTime && !!input.endTime;
+  // เวลาเข้ากะ/เลิกกะ (snapshot) — ใช้กับ export เฉพาะครึ่งวัน/รายชั่วโมง
+  const hasShiftTimes =
+    (isHour || isHalfDay) && !!input.shiftStartTime && !!input.shiftEndTime;
 
   await assertValidLeaveDateRange(input.startDate, input.endDate);
   let hours: number | null = null;
   if (isHour) {
     await assertValidLeaveTime(input.startDate, input.endDate, input.startTime ?? "", input.endTime ?? "");
     hours = computeLeaveHours(input.startTime ?? "", input.endTime ?? "");
+  } else if (hasHalfDayTimes) {
+    hours = computeLeaveHours(input.startTime ?? "", input.endTime ?? "");
+    if (!Number.isFinite(hours) || hours <= 0) {
+      throw new LeaveRequestValidationError("เวลาเริ่มต้องก่อนเวลาสิ้นสุด");
+    }
   }
   const totalDays = computeLeaveTotalDays(
     startDate,
@@ -97,8 +113,8 @@ export async function createLeaveRequest(input: CreateLeaveRequestInput) {
           endDate,
           leavePeriod: input.leavePeriod,
           leaveMode,
-          startTime: isHour ? input.startTime : null,
-          endTime: isHour ? input.endTime : null,
+          startTime: isHour || hasHalfDayTimes ? input.startTime : null,
+          endTime: isHour || hasHalfDayTimes ? input.endTime : null,
         },
         o,
       ),
@@ -165,8 +181,10 @@ export async function createLeaveRequest(input: CreateLeaveRequestInput) {
         total_days: new Prisma.Decimal(totalDays),
         leave_period: (input.leavePeriod ?? "full_day") as LeavePeriod,
         leave_mode: leaveMode as LeaveMode,
-        start_time: isHour ? timeToDb(input.startTime ?? "") : undefined,
-        end_time: isHour ? timeToDb(input.endTime ?? "") : undefined,
+        start_time: isHour || hasHalfDayTimes ? timeToDb(input.startTime ?? "") : undefined,
+        end_time: isHour || hasHalfDayTimes ? timeToDb(input.endTime ?? "") : undefined,
+        shift_start_time: hasShiftTimes ? timeToDb(input.shiftStartTime ?? "") : undefined,
+        shift_end_time: hasShiftTimes ? timeToDb(input.shiftEndTime ?? "") : undefined,
         hours: hours !== null ? new Prisma.Decimal(hours) : undefined,
         reason: input.reason,
         leave_status: allAutoApproved
@@ -220,6 +238,9 @@ export type UpdateLeaveRequestInput = {
   leaveMode?: string;
   startTime?: string;
   endTime?: string;
+  /** เวลาเข้ากะ/เลิกกะที่เลือก (snapshot สำหรับ export) */
+  shiftStartTime?: string;
+  shiftEndTime?: string;
 };
 
 /**
@@ -265,12 +286,25 @@ export async function updateLeaveRequest(
   const endDate = toDateOnly(input.endDate);
   const leaveMode = input.leaveMode ?? "day";
   const isHour = leaveMode === "hour";
+  const isHalfDay =
+    !isHour &&
+    (input.leavePeriod === "morning" || input.leavePeriod === "afternoon");
+  // ครึ่งวันใหม่มีเวลาเริ่ม/สิ้นสุดที่คำนวณจากกะ — ใบลาเก่าอาจไม่มีเวลา (แก้ไขได้)
+  const hasHalfDayTimes = isHalfDay && !!input.startTime && !!input.endTime;
+  // เวลาเข้ากะ/เลิกกะ (snapshot) — ใช้กับ export เฉพาะครึ่งวัน/รายชั่วโมง
+  const hasShiftTimes =
+    (isHour || isHalfDay) && !!input.shiftStartTime && !!input.shiftEndTime;
 
   await assertValidLeaveDateRange(input.startDate, input.endDate);
   let hours: number | null = null;
   if (isHour) {
     await assertValidLeaveTime(input.startDate, input.endDate, input.startTime ?? "", input.endTime ?? "");
     hours = computeLeaveHours(input.startTime ?? "", input.endTime ?? "");
+  } else if (hasHalfDayTimes) {
+    hours = computeLeaveHours(input.startTime ?? "", input.endTime ?? "");
+    if (!Number.isFinite(hours) || hours <= 0) {
+      throw new LeaveRequestValidationError("เวลาเริ่มต้องก่อนเวลาสิ้นสุด");
+    }
   }
   const totalDays = computeLeaveTotalDays(
     startDate,
@@ -308,8 +342,8 @@ export async function updateLeaveRequest(
           endDate,
           leavePeriod: input.leavePeriod,
           leaveMode,
-          startTime: isHour ? input.startTime : null,
-          endTime: isHour ? input.endTime : null,
+          startTime: isHour || hasHalfDayTimes ? input.startTime : null,
+          endTime: isHour || hasHalfDayTimes ? input.endTime : null,
         },
         o,
       ),
@@ -328,9 +362,11 @@ export async function updateLeaveRequest(
       total_days: new Prisma.Decimal(totalDays),
       leave_period: (input.leavePeriod ?? "full_day") as LeavePeriod,
       leave_mode: leaveMode as LeaveMode,
-      start_time: isHour ? timeToDb(input.startTime ?? "") : undefined,
-      end_time: isHour ? timeToDb(input.endTime ?? "") : undefined,
-      hours: hours !== null ? new Prisma.Decimal(hours) : undefined,
+      start_time: isHour || hasHalfDayTimes ? timeToDb(input.startTime ?? "") : null,
+      end_time: isHour || hasHalfDayTimes ? timeToDb(input.endTime ?? "") : null,
+      shift_start_time: hasShiftTimes ? timeToDb(input.shiftStartTime ?? "") : null,
+      shift_end_time: hasShiftTimes ? timeToDb(input.shiftEndTime ?? "") : null,
+      hours: hours !== null ? new Prisma.Decimal(hours) : null,
       reason: input.reason,
       updated_at: new Date(),
     },

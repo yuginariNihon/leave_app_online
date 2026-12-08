@@ -344,6 +344,8 @@ export type LeaveDetailResponse = {
   leaveMode: string;
   startTime: string | null;
   endTime: string | null;
+  shiftStartTime: string | null;
+  shiftEndTime: string | null;
   hours: number | null;
   leaveTypeId: string;
   leaveCaseId: string;
@@ -535,6 +537,8 @@ export async function getLeaveDetailById(
     leaveMode: leave.leave_mode ?? "day",
     startTime: leave.start_time ? timeFromDb(leave.start_time) : null,
     endTime: leave.end_time ? timeFromDb(leave.end_time) : null,
+    shiftStartTime: leave.shift_start_time ? timeFromDb(leave.shift_start_time) : null,
+    shiftEndTime: leave.shift_end_time ? timeFromDb(leave.shift_end_time) : null,
     hours: leave.hours != null ? Number(leave.hours) : null,
     leaveTypeId: leave.leave_type_id,
     leaveCaseId: leave.leave_case_id,
