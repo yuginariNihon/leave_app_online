@@ -3,11 +3,13 @@
 > ย้ายมาจาก `AGENTS.md` (2026-11-18) เพื่อให้ไฟล์ instruction อ่านง่าย
 > รายการใหม่ให้เพิ่ม **บนสุด** ของรายการ (ใหม่ → เก่า) แล้วอัปเดต `AGENTS.md` แค่บรรทัดสรุป
 
-- **Export รายงาน: InTime/OutTime ของลาเต็มวัน = 0, ครึ่งวัน/รายชั่วโมงใช้เวลาจากกะ (2026-12-08)** — `lib/services/leave/report-template.ts`:
-  - ลาเต็มวัน (`leaveMode = day` และไม่ใช่ครึ่งวัน) → `InTime`/`OutTime` = `"0"` เสมอ (แม้ใบลาจะมีเวลาค้าง)
-  - ลาครึ่งวัน/รายชั่วโมง → ใช้ `start_time`/`end_time` ของใบลา (เวลาที่ได้จากกะที่เลือก) รูปแบบ `hh:mm`; ใบลาเก่าที่ไม่มีเวลาใช้ 08:00/17:00
-  - มีผลทั้ง export CSV และ XLSX (ใช้ builder เดียวกัน) · ปรับเทสต์ `tests/leaveReportTemplate.test.ts` + เพิ่มเคสครึ่งวัน/เต็มวัน (32 เคส)
-  - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **185/185**
+- **Export รายงาน: InTime/OutTime ของลาเต็มวัน = 0, ครึ่งวัน/รายชั่วโมงใช้เวลาเข้ากะ–เลิกกะเต็ม (2026-12-08)** — `lib/services/leave/report-template.ts`:
+  - ลาเต็มวัน (`leaveMode = day` และไม่ใช่ครึ่งวัน) → `InTime`/`OutTime` = `"0:00"` เสมอ (แม้ใบลาจะมีเวลาค้าง)
+  - ลาครึ่งวัน/รายชั่วโมง → ใช้ **`shift_start_time` / `shift_end_time`** (snapshot เวลาเข้ากะ/เลิกกะที่เลือกตอนยื่นใบลา) รูปแบบ `hh:mm`; ถ้าใบลาเก่าไม่มี snapshot → fallback `start_time`/`end_time` แล้วจึง 08:00/17:00
+  - เพิ่มคอลัมน์ nullable `DataLeave.shift_start_time` / `shift_end_time` (`@db.Time(6)`, ไม่มี relation) + migration `20261208100200_add_leave_shift_times` — apply กับ DB จริงแล้ว
+  - ฟอร์มลา (`components/leave-request/LeaveForm.tsx`) ส่ง snapshot เวลากะตอนเลือกกะ (ครึ่งวัน/รายชั่วโมง); `PATCH` ล้างค่าเป็น `null` เมื่อกลับเป็นลาเต็มวัน; detail API คืนค่าเพื่อ prefill ตอนแก้ไข
+  - มีผลทั้ง export CSV และ XLSX (ใช้ builder เดียวกัน) · ปรับเทสต์ `tests/leaveReportTemplate.test.ts` เพิ่มเคสครึ่งวัน/รายชั่วโมงที่มี–ไม่มี snapshot
+  - Verify: `tsc` clean · `eslint --max-warnings 0` clean · vitest **187/187**
 - **ลาครึ่งวัน: เลือกช่วงก่อน → เลือกกะ → ระบบเติมเวลา 4 ชั่วโมง (2026-12-08)** — ขยายฟอร์มลาเป็น 4 ตัวเลือก (เต็มวัน / ครึ่งวันเช้า / ครึ่งวันบ่าย / รายชั่วโมง) โดยครึ่งวันใช้เวลาจากกะ:
   - กติกา: ครึ่งวัน = **4 ชั่วโมง** — เช้า = 4 ชม.แรกของกะ (08:00–17:00 → 08:00–12:00), บ่าย = 4 ชม.สุดท้าย (13:00–17:00); กะสั้นกว่า 8 ชม. แบ่งครึ่งตามความยาวจริงเพื่อไม่ให้เช้า/บ่ายทับกัน; กะข้ามคืนยังไม่รองรับ (`null`)
   - `lib/core/shift-time.ts` ใหม่ — `getHalfDayWindow()` / `getWindowHours()` (pure, ใช้ร่วมฟอร์ม + เทสต์)

@@ -281,6 +281,22 @@ describe("buildLeaveReportTemplateCells — รายชั่วโมง", () 
     expect(row.QtyMins).toBe("30");
   });
 
+  it("รายชั่วโมงที่มี snapshot เวลากะ → InTime/OutTime เป็นเวลาเข้ากะ/เลิกกะเต็ม", () => {
+    const row = cells({
+      leaveMode: "hour",
+      hours: "2.50",
+      startTime: "09:00",
+      endTime: "11:30",
+      shiftStartTime: "08:00",
+      shiftEndTime: "17:00",
+    });
+
+    expect(row.InTime).toBe("08:00");
+    expect(row.OutTime).toBe("17:00");
+    expect(row.QtyHrs).toBe("2");
+    expect(row.QtyMins).toBe("30");
+  });
+
   it("ลา 3 ชม. (ไม่ครบ 8) → Half 1 และ QtyDay 0", () => {
     const row = cells({ leaveMode: "hour", hours: "3.00", totalDays: "0.38" });
 
@@ -315,22 +331,22 @@ describe("buildLeaveReportTemplateCells — รายชั่วโมง", () 
     expect(row.QtyMins).toBe("20");
   });
 
-  it("โหมดรายวัน (เต็มวัน) → QtyHrs/QtyMins = 0 และ InTime/OutTime = 0", () => {
+  it("โหมดรายวัน (เต็มวัน) → QtyHrs/QtyMins = 0 และ InTime/OutTime = 0:00", () => {
     const row = cells({ leaveMode: "day", hours: null, startTime: null, endTime: null });
 
-    expect(row.InTime).toBe("0");
-    expect(row.OutTime).toBe("0");
+    expect(row.InTime).toBe("0:00");
+    expect(row.OutTime).toBe("0:00");
     expect(row.QtyHrs).toBe("0");
     expect(row.QtyMins).toBe("0");
     expect(row.QtyDay).toBe("2.00");
     expect(row.Half).toBe("0");
   });
 
-  it("โหมดรายวัน (เต็มวัน) ที่มีเวลาในใบลา → ยังส่ง InTime/OutTime = 0", () => {
+  it("โหมดรายวัน (เต็มวัน) ที่มีเวลาในใบลา → ยังส่ง InTime/OutTime = 0:00", () => {
     const row = cells({ leaveMode: "day", hours: null, startTime: "09:05", endTime: "16:45" });
 
-    expect(row.InTime).toBe("0");
-    expect(row.OutTime).toBe("0");
+    expect(row.InTime).toBe("0:00");
+    expect(row.OutTime).toBe("0:00");
   });
 
   it("ครึ่งวัน → InTime/OutTime ใช้เวลาเข้ากะ/เลิกกะเต็มจาก snapshot", () => {
